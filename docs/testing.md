@@ -1,4 +1,17 @@
-# 连锁回顾 · 回归测试
+# 幻灵远征 · 回归测试
+
+## 五日原型
+
+在仓库根目录使用 Godot 4.7.2。首次运行需要先导入字体。
+
+~~~sh
+godot --headless --path expedition --import
+godot --headless --path expedition -s test.gd
+~~~
+
+种子 42 的预期输出为前四天 reward、第五天 win，且无脚本错误。该测试直接调用游戏逻辑，未验证按钮、画面、平衡性或其他种子。
+
+## 连锁回顾 · 独立验证
 
 从[工程手册](harness.md)进入。在仓库根目录运行，以下命令适用于 PowerShell 和 Bash。当前验证环境为 Linux、Godot 4.7.2、Python 3.12 和 Chromium。Windows 11 上请将 Godot 控制台程序加入 PATH 或将命令中的 godot 替换为其可执行文件路径。以下步骤无需打开 Godot 编辑器。
 

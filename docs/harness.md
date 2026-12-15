@@ -5,7 +5,7 @@
 ## 接手任务
 
 1. 从 [AGENTS.md](../AGENTS.md) 进入，查看 [决策记录](decisions-136-144.md)。先写一条玩家能观察到的验收条件，再写一条不能被改变的行为。
-2. 在 Windows 或云端的仓库根目录执行下列命令。若已有在做的分支，核对远端 SHA 后继续该分支。新任务从最新 main 创建短分支，例如 `git switch -c feat/chain-overkill FETCH_HEAD`，仅在刚完成下方 fetch、工作区干净且该分支尚不存在时使用。
+2. 在 Windows 或云端的仓库根目录执行下列命令。若已有在做的分支，核对远端 SHA 后继续该分支。依赖五日原型时先确认基线包含 expedition/project.godot。若尚未合入 main，从含有该工程的分支创建任务分支。独立任务可从最新 main 创建短分支，例如 `git switch -c feat/chain-overkill FETCH_HEAD`，仅在刚完成下方 fetch、工作区干净且该分支尚不存在时使用。
 
 ~~~sh
 git status -sb
@@ -46,6 +46,6 @@ git log -1 --oneline FETCH_HEAD
 ## 原工程找回后再启用
 
 1. 在独立目录检查原包或历史分支，核对 project.godot、原版 AGENTS.md、玩法设计、资产清单、测试和 tools/dev.py。保留两版文档，逐项合并差异。
-2. 在原工程单独建立基线。先检查脚本帮助，确认旧版 verify、replay 的实际参数和输出。当前仓库没有这些入口，也没有完整 Web 导出配置。
+2. 在原工程单独建立基线。先检查脚本帮助，确认旧版 verify、replay 的实际参数和输出。旧脚本尚未恢复。重建版另有 [Web 导出配置](../expedition/export_presets.cfg)。
 3. 接入一帧完整事件。固定种子、阵容、祝福和操作，对比开启与关闭回顾的逐帧结果，再接 HUD 和声音。记录首个差异帧。
 4. 完成五天回放和 Web 冒烟后，再扩展批量无界面模拟。三维验收按 [Q140、Q143](decisions-136-144.md) 记录镜头、性能、授权与工时。

@@ -1,6 +1,6 @@
 # 幻灵远征 · Codex 协作约定
 
-先读 [工程状态](docs/current.md) 和 [Harness 手册](docs/harness.md)。涉及路线时核对 [Q136～144](docs/decisions-136-144.md)，验收按 [测试清单](docs/testing.md) 执行。
+先读 [设计档案](docs/design-archive.md)、[工程状态](docs/current.md) 和 [Harness 手册](docs/harness.md)。涉及路线时核对 [Q136～144](docs/decisions-136-144.md)，验收按 [测试清单](docs/testing.md) 执行。
 
 - 开始时检查 `git status -sb`、当前分支和远端基线。保护已有修改，避免用重置、清理或覆盖目录来处理分歧。
 - 一次处理一个可验证的目标。写清玩家会看到的变化、需要保持的行为和验证办法。代码标识符用英文，工程说明和注释用中文。

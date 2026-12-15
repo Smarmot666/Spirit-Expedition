@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>幻灵远征 · 导电连锁</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#edf7f7;background:radial-gradient(ellipse at 22% 30%,#12384a,#07131f 68%);font:16px/1.65 system-ui;min-height:100vh}main{max-width:1000px;padding:5vh 24px;margin:auto}header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}header{color:#86ead7;font-size:14px;letter-spacing:2px}h1{font-size:clamp(28px,5vw,44px);margin:24px 0 0;letter-spacing:1px}p,footer,small{color:#afc8d2}p{margin:5px 0 23px}.grid{display:grid;grid-template-columns:1.12fr 1fr;gap:18px}section{padding:24px;border:1px solid #375262;border-radius:20px;background:#0b2030cf;box-shadow:0 22px 50px #020d1626}button,select{font:inherit;color:inherit;cursor:pointer;padding:8px 14px;border:1px solid #476376;border-radius:10px;background:#162f42}button[aria-pressed=true]{color:#95f7de;background:#103e41;border-color:#5dd8bd}button:hover{filter:brightness(1.22)}.pick{width:100%;text-align:left;margin-top:10px;padding:13px 17px}.pick span{float:right}.pick small{display:block;font-size:14px}svg{width:100%;display:block;margin:12px 0}.line{fill:none;stroke:#94f2ff;stroke-width:3;filter:drop-shadow(0 0 5px #1beaff);stroke-dasharray:420;animation:spark .52s ease-out both}svg text{font:600 16px system-ui;fill:#d9f8ff;text-anchor:middle}svg circle{stroke:#6bcad8;fill:#123648}.off{opacity:.22}.off path{display:none}@keyframes spark{from{stroke-dashoffset:420}}.row{padding:11px 0;border-bottom:1px solid #284253}b{color:#ffda87;font-variant-numeric:tabular-nums}.num{font:700 68px/1.25 system-ui;color:#ffda87}.result{background:linear-gradient(160deg,#172e42,#0a1c29)}#play{background:#ffda87;color:#0b2030;font-weight:bold;width:100%;margin-top:16px}.result p{font-size:14px;margin:14px 0 0}.tag{letter-spacing:2px;color:#8de5de;font-size:14px}footer{font-size:13px;margin:22px 0;flex-wrap:wrap}a{color:#8de5de}@media(max-width:700px){.grid{grid-template-columns:1fr}section{padding:18px}main{padding:20px 14px}header{letter-spacing:0}}@media(prefers-reduced-motion:reduce){.line{animation:none}}
+</style>
+<main><header><strong>幻 灵 远 征　 /　 战斗研究</strong><span>Q142 · 独立示例</span></header>
+<h1>这次导电，哪项祝福更值？</h1>
+<p>霆光貂攻击潮湿目标。切换祝福，看看敌人剩余生命如何影响收益。</p>
+<div class="grid"><section>
+<label class="row">主目标剩余生命<select id="hp"><option>500</option><option>85</option><option>40</option></select></label>
+<svg viewBox="0 0 420 200" role="img" aria-label="导电从主目标传至附近及远处敌人">
+<circle cx="81" cy="103" r="49"/><text x="81" y="99">主目标</text><text x="81" y="122" id="hit"></text>
+<g id="arcs"></g></svg>
+<button class="pick" id="echo" aria-pressed="true"><span></span>回响<small>主目标的导电伤害翻倍</small></button>
+<button class="pick" id="link" aria-pressed="true"><span></span>共振<small>连锁还能击中远处的两个目标</small></button>
+</section><section class="result">
+<div class="tag">本次反应总伤害</div><div class="num" id="score" aria-live="polite"></div>
+<div id="lines"></div><p id="note"></p>
+<button id="play">重演结算</button>
+</section></div>
+<footer><span>固定示例 · 已配对并进化 · 不含普攻 · 副目标生命充足</span><a href="decisions.html">查看九项决策 ↗</a></footer>
+</main>
+<script src="samples.js"></script>
+<script>
+const el=id=>document.getElementById(id)
+let mode=3,timer
+function render(animate=false){
+ clearInterval(timer)
+ const hp=+el('hp').value, g=samples[hp+'-'+mode]
+ for(const [id,bit] of [['echo',1],['link',2]]){
+  const active=!!(mode&bit);el(id).setAttribute('aria-pressed',active)
+  el(id).querySelector('span').textContent=active?'已启用':'未启用'
+ }
+ const base=g.primary-g.echo_gain, near=g.arcs[0].damage
+ const rows=[['导电基础伤害',g.base],['剩余生命限制',base-g.base],['回响实际增伤',g.echo_gain],['近处连锁 · 1 个目标',near],['共振额外连锁',g.link_gain]]
+ el('lines').innerHTML=rows.map(([label,v])=>'<div class="row"><span>'+label+'</span><b>'+(v>0?'+':'')+v+'</b></div>').join('')
+ el('hit').textContent='−'+g.primary
+ el('arcs').innerHTML=[0,1,2].map(i=>{
+ const x=[213,349,349][i],y=[101,43,158][i]
+ return '<g class="'+(g.arcs[i]?'':'off')+'"><path class="line" d="M119 103 Q155 '+y+' '+(x-33)+' '+y+'"/><circle cx="'+x+'" cy="'+y+'" r="32"/><text x="'+x+'" y="'+(y+6)+'">'+(g.arcs[i]?'−'+g.arcs[i].damage:'远处')+'</text></g>'
+ }).join('')
+ el('note').textContent='命中 '+g.targets.length+' 个目标。'+(hp<=g.base?'主目标的生命低于基础伤害，回响无法再提高实际伤害。':hp<130?'主目标最多承受 '+hp+' 点伤害，回响仅能额外造成 '+(hp-g.base)+' 点。':'回响可额外造成 65 点主伤，共振可多打两名敌人，合计多造成 66 点。')
+ el('score').textContent=g.total
+ if(animate && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+ let sum=0,i=0;el('score').textContent=0
+ timer=setInterval(()=>{const row=el('lines').children[i];row.animate([{background:'#346c73'},{background:'transparent'}],400);sum+=rows[i++][1];el('score').textContent=sum;if(i===rows.length)clearInterval(timer)},225)
+ }
+}
+el('echo').onclick=()=>{mode^=1;render()}
+el('link').onclick=()=>{mode^=2;render()}
+el('hp').onchange=()=>render()
+el('play').onclick=()=>render(true)
+render()
+</script></html>

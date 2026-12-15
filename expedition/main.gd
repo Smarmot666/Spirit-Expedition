@@ -6,6 +6,10 @@ const G=["回响","共振","余烬","冰锋","坚壁","猎手","丰收","龙魂"
 const D=["导电主伤翻倍","闪电波及全体","引爆额外 +32","碎冰额外 +30","全队生命 +36","全队攻击 +7","立刻获得 6 金","进化体攻击 +18"]
 const T=["勇猛","坚韧","灵巧"]
 const S=["点燃","潮湿","导电","碎冰","引爆","护盾"]
+const FIRE_BASE=preload("res://art_preview/base.png")
+const FIRE_EVOLVED=preload("res://art_preview/evolved.png")
+const EVOLUTION_FEEDBACK_SECONDS=0.78
+const EVOLUTION_DISMISS_RECT=Rect2(330,88,54,37)
 var phase="camp"
 var party=[]
 var foes=[]
@@ -22,14 +26,18 @@ var buttons=[]
 var fx=[]
 var note=""
 var flash=0.0
+var evolution_feedback_left=0.0
+var result_feedback_left=0.0
 var font=load("res://type.otf")
 var rng=RandomNumberGenerator.new()
 var run_seed=1
 func _ready():
+	runtime_skin.load_assets()
 	start(randi()%99999)
 func pet(k):
 	return {k=k,lv=1,evo=false,trait_id=rng.randi_range(0,2),hp=1,cap=1}
 func start(value):
+	evolution_feedback_left=0.0
 	run_seed=value
 	rng.seed=value
 	party=[pet(0)]
@@ -44,6 +52,7 @@ func roll():
 	offers=[]
 	for i in 3: offers.append(pet(pick(pool)))
 func camp():
+	result_feedback_left=0.0
 	phase="camp"
 	fx.clear()
 	roll()
@@ -52,7 +61,7 @@ func camp():
 		var boss=day==5 and i==0
 		foes.append({k=5-i,hp=440 if boss else 44+day*27,atk=31 if boss else 8+day*3,boss=boss})
 		foes.back().cap=foes.back().hp
-	note="3 级免费进化   ·   前排先攻先承伤   ·   勇猛 +5 攻   坚韧 +28 血   灵巧 +0~10 攻"
+	note="训练 2 金   ·   3 级手动免费进化   ·   前排先攻先承伤"
 func owned(k):
 	for p in party:
 		if p.k==k: return p
@@ -87,9 +96,13 @@ func act(a):
 			gold-=2
 			p.lv+=1
 		else:
+			var first_fire_evolution = p.k==0 and not p.evo
 			p.evo=true
 			note=N[p.k]+"   →   "+E[p.k]+"    进化完成"
-			flash=0.65
+			if first_fire_evolution:
+				evolution_feedback_left=EVOLUTION_FEEDBACK_SECONDS
+			elif p.k!=0:
+				flash=0.65
 	elif a=="fight":
 		for p in party:
 			p.cap=health(p)
@@ -153,9 +166,12 @@ func turn():
 					if not gifts.has(1): break
 		total+=hit(p,q,dmg)
 		note=(E[p.k] if p.evo else N[p.k])+"   /   "+label+"     × "+str(fx.size())+"    实际扣血  "+str(total)
-	if not first(party): phase="lose"
+	if not first(party):
+		phase="lose"
+		result_feedback_left=.48
 	elif not first(foes):
 		phase="win" if day==5 else "reward"
+		result_feedback_left=.48
 		var pool=[]
 		for j in 8:
 			if not gifts.has(j):pool.append(j)
@@ -163,7 +179,10 @@ func turn():
 func _process(dt):
 	clock+=dt
 	flash=max(0,flash-dt)
+	evolution_feedback_left=maxf(0.0,evolution_feedback_left-dt)
 	delay-=dt*speed
+	if result_feedback_left>0.0 and (fx.is_empty() or not BattlePresentation.active(BattlePresentation.elapsed(delay))):
+		result_feedback_left=maxf(0.0,result_feedback_left-dt)
 	if phase=="fight" and delay<=0:
 		turn()
 		delay=0.58
@@ -172,6 +191,11 @@ const ink=Color("101b28")
 const gold_c=Color("ffd788")
 const pale=Color("e8f1ed")
 const dim=Color("94abba")
+const HitFeedback=preload("res://hit_feedback.gd")
+const ArenaStage=preload("res://arena_stage.gd")
+const BattlePresentation=preload("res://battle_presentation.gd")
+const RuntimeSkin=preload("res://runtime_skin.gd")
+var runtime_skin := RuntimeSkin.new()
 func box(x,y,w,h,c):
 	draw_rect(Rect2(x,y,w,h),c)
 func txt(x,y,s,size=18,c=pale):
@@ -192,53 +216,90 @@ func btn(x,y,w,label,key,active=true,bright=false):
 	draw_rect(rect,gold_c if active and hover else Color("57707a"),false,1)
 	draw_string(font,Vector2(x,y+26),label,HORIZONTAL_ALIGNMENT_CENTER,w,17,ink if bright and active else pale if active else dim)
 func _input(e):
+	if evolution_feedback_left>0.0 and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
+		evolution_feedback_left=0.0
+		return
 	if e is InputEventMouseButton and e.pressed and e.button_index==1:
+		if evolution_feedback_left>0.0 and EVOLUTION_DISMISS_RECT.has_point(e.position):
+			evolution_feedback_left=0.0
+			return
 		for b in buttons:
 			if b[0].has_point(e.position):
 				act(b[1])
 				return
-func valley():
-	for i in 80:box(0,i*4,1280,4,Color("456586").lerp(Color("ffc79a"),i/80.0))
-	for r in [95,68,46]:draw_circle(Vector2(636,177),r,Color(1,.86,.59,.13))
-	draw_circle(Vector2(636,177),38,Color("fff1ba"))
-	for j in 3:
-		var col=[Color("827996"),Color("455875"),Color("223e54")][j]
-		for i in 12:
-			var x=i*124-65+j*41
-			var y=115+j*54+sin(i*7.3+j)*36+95*exp(-pow((x-640.0)/213,2))
-			y=min(y,248)
-			poly([x-193,346,x,y,x+40,y+45,x+58,y+43,x+195,346],col)
-			poly([x,y,x+40,y+45,x+58,y+43,x+126,310],col.lightened(.078))
-	for i in 26:
-		var x=i*53
-		if x>370 and x<915:continue
-		var h=45+abs(sin(i*9))*104
-		for j in 3:
-			var y=294-h+j*h*.23
-			poly([x,y,x-18-j*6,y+h*.55,x+18+j*6,y+h*.55],Color("142d40"))
-	poly([0,321,255,252,1025,252,1280,321,1280,480,0,480],Color("314e57"))
-	for i in 7:draw_line(Vector2(0,268+i*28),Vector2(1280,268+i*28),Color("43616a"),1)
-	for i in 13:draw_line(Vector2(i*85+130,252),Vector2(i*142-210,460),Color("45616a"),1)
-	for r in [66,72]:
-		draw_set_transform(Vector2(640,338),0,Vector2(1,.44))
-		draw_arc(Vector2.ZERO,r,0,TAU,60,Color("b59868"),2)
-	draw_set_transform(Vector2.ZERO)
-	for i in 54:draw_circle(Vector2(fmod(i*147+clock*9,1280),410-fmod(i*67+clock*13,300)),1.6,Color(1,.85,.55,.54))
+# 映射只服务绘制，不改 loc、战斗事件的坐标键或队伍顺序。
+func visual_anchor(logical: Vector2) -> Vector2:
+	if logical.x>=805.0:
+		match roundi((logical.x-805.0)/144.0):
+			0:return Vector2(762,216)
+			1:return Vector2(910,197)
+			2:return Vector2(436,199)
+	else:
+		match roundi((505.0-logical.x)/131.0):
+			0:return Vector2(610,350)
+			1:return Vector2(455,356)
+			2:return Vector2(823,354)
+			3:return Vector2(997,356)
+	return logical
+
+func presented_loss(position: Vector2, progress: float) -> int:
+	if not BattlePresentation.active(progress):return 0
+	var loss := 0
+	for f in fx:
+		if f[1]==position:loss+=int(f[2])
+	return loss
+
 func beast(p):
-	var pos=loc(p)
+	var logical: Vector2=loc(p)
+	var pos := visual_anchor(logical)
 	var enemy=p.has("boss")
 	var big=p.get("evo",false) or p.get("boss",false)
 	var c=Color(C[p.k]) if not enemy else Color("bd78bd")
 	var v=1.24 if big else .91
-	if p.hp<=0:return
-	draw_set_transform(pos,0,Vector2(v,.26*v))
-	draw_circle(Vector2.ZERO,51,Color(0,0,0,.4))
+	var progress := BattlePresentation.elapsed(delay)
+	var received := presented_loss(logical,progress)
+	if p.hp<=0 and (received==0 or progress>BattlePresentation.IMPACT+.13):return
+	var nudge := Vector2.ZERO
+	var hit_whiten := BattlePresentation.tint(progress) if received>0 else 0.0
+	if BattlePresentation.active(progress):
+		var attacked := false
+		for f in fx:
+			if f[0]==logical and not attacked:
+				nudge+=BattlePresentation.approach(pos,visual_anchor(f[1]),progress)
+				attacked=true
+			if f[1]==logical:
+				nudge+=BattlePresentation.recoil(visual_anchor(f[0]),pos,progress)
+	ArenaStage.contact(self,pos+nudge*.46,v,enemy)
 	var bob=sin(clock*3+pos.x)*3
-	var jump=0.0
-	for f in fx:
-		if delay>0 and f[0]==pos:jump=sin(delay*PI/.58)*36
-		if delay>.33 and f[1]==pos:c=Color.WHITE
-	draw_set_transform(pos+Vector2(-jump if enemy else jump,bob-jump*.42),0,Vector2(-v if enemy else v,v))
+	var foot := pos+nudge+Vector2(0,bob-absf(nudge.x)*.12)
+	if enemy and runtime_skin.draw_enemy(self,p.get("boss",false),foot,hit_whiten):return
+	if not enemy and not big and runtime_skin.draw_ally(self,p.k,foot,hit_whiten):return
+	if not enemy and p.k==0:
+		# 演出只缩放显示用纹理，跳过或开战均不影响已完成进化。
+		var cut: float = 1.0-evolution_feedback_left/EVOLUTION_FEEDBACK_SECONDS
+		var showing_evolved: bool=big and cut>=.34
+		var sprite: Texture2D=FIRE_EVOLVED if showing_evolved else FIRE_BASE
+		var crop_top := 7.0 if showing_evolved else 0.0
+		var region := Rect2(0.0,crop_top,sprite.get_width(),sprite.get_height()-crop_top)
+		var height := 116.0 if showing_evolved else 76.0
+		if evolution_feedback_left>0 and big:
+			height*=lerpf(1.0,.48,smoothstep(0.0,.34,cut)) if not showing_evolved else lerpf(.43,1.0,smoothstep(.34,.83,cut))
+			var cover := sin(clampf(cut,0.0,1.0)*PI)
+			draw_set_transform(foot,0.0,Vector2(1.0,.31))
+			draw_circle(Vector2.ZERO,40.0+cover*14.0,Color(1,.73,.33,.20*cover))
+			draw_arc(Vector2.ZERO,47.0+cover*13.0,0,TAU,40,Color(1,.79,.44,.72*cover),3.0,true)
+			draw_set_transform(Vector2.ZERO)
+			draw_line(foot,foot-Vector2(0,100.0+cover*21.0),Color(1,.70,.26,.14*cover),18.0,true)
+			for k in 8:
+				var angle := TAU*float(k)/8.0+cut
+				var spark := foot+Vector2(cos(angle)*62.0,sin(angle)*36.0)-Vector2(0,cut*65.0+16.0)
+				draw_circle(spark,1.5+2.2*cover,Color(1,.82,.45,.78*cover))
+		var size := Vector2(height*region.size.x/region.size.y,height)
+		var bright := 1.0+1.65*hit_whiten
+		draw_texture_rect_region(sprite,Rect2(foot-Vector2(size.x*.5,size.y),size),region,Color(bright,bright,bright))
+		return
+	c=c.lerp(Color.WHITE,hit_whiten)
+	draw_set_transform(foot,0,Vector2(-v if enemy else v,v))
 	var dark=c.darkened(.52)
 	if big or p.k==4:
 		poly([-18,-34,-68,-119+bob*3,-22,-94,-4,-61,0,-26],dark)
@@ -264,13 +325,64 @@ func beast(p):
 	poly([20,-58,43,-53,32,-45,24,-48],ink)
 	draw_circle(Vector2(34,-51),2.8,Color.WHITE)
 	draw_set_transform(Vector2.ZERO)
+func beast_hud(p):
+	var logical: Vector2=loc(p)
+	var pos := visual_anchor(logical)
+	var progress := BattlePresentation.elapsed(delay)
+	var received := presented_loss(logical,progress)
+	if p.hp<=0 and (received==0 or progress>BattlePresentation.IMPACT+.13):return
+	var enemy=p.has("boss")
 	var x=pos.x-51
-	box(x,pos.y+11,102,6,ink)
-	box(x,pos.y+11,102.0*p.hp/p.cap,6,Color("ff827d") if enemy else Color("7de6be"))
-	txt(x,pos.y+37,("夜魇王" if p.get("boss",false) else "影兽" if enemy else E[p.k] if big else N[p.k])+" "+str(p.hp),15)
+	var shown := BattlePresentation.shown_hp(int(p.hp),received,progress)
+	var bar := clampf(shown/float(p.cap),0.0,1.0)
+	box(x-2,pos.y+9,106,11,ink)
+	box(x,pos.y+11,102.0*bar,6,Color("ff827d") if enemy else Color("7de6be"))
+	var after := clampf(float(p.hp)/float(p.cap),0.0,1.0)
+	if bar>after and progress>=BattlePresentation.IMPACT:
+		box(x+102.0*after,pos.y+11,102.0*(bar-after),6,Color("fff0c0"))
+	# 深底随 HUD 统一置顶，亮色轮廓经过时仍能读出名字。
+	box(x-2,pos.y+21,106,19,Color(ink,.87))
+	txt(x+3,pos.y+36,("夜魇王" if p.get("boss",false) else "影兽" if enemy else E[p.k] if p.evo else N[p.k])+" "+str(roundi(shown)),15)
+func draw_battle_feedback() -> void:
+	var progress := BattlePresentation.elapsed(delay)
+	if not BattlePresentation.active(progress):return
+	for f in fx:
+		var a: Vector2=visual_anchor(f[0])-Vector2(0,45)
+		var b: Vector2=visual_anchor(f[1])-Vector2(0,45)
+		var travel := smoothstep(.025,BattlePresentation.IMPACT,progress)
+		if progress<BattlePresentation.IMPACT+.06:
+			var opacity := 1.0-smoothstep(BattlePresentation.IMPACT,BattlePresentation.IMPACT+.06,progress)
+			var head := a.lerp(b,travel)
+			var tail := a.lerp(b,maxf(0.0,travel-.43))
+			draw_line(tail,head,Color(f[3],.29*opacity),10,true)
+			draw_line(tail,head,Color(f[3],.82*opacity),2.5,true)
+		if progress>=BattlePresentation.IMPACT:
+			var t := (progress-BattlePresentation.IMPACT)/(BattlePresentation.END-BattlePresentation.IMPACT)
+			var halo := maxf(0.0,1.0-t*2.1)
+			if halo>0:
+				draw_circle(b,5.0+10.0*t,Color(1,.98,.83,.79*halo))
+				draw_arc(b,9.0+30.0*t,0,TAU,24,Color(f[3],halo),2.5,true)
+			HitFeedback.draw_damage_badge(self,font,b,int(f[2]),BattlePresentation.END-progress)
+func draw_result_feedback() -> void:
+	if result_feedback_left<=0.0:return
+	# 末击演出先完成；阶段和祝福操作已可用，不受横幅影响。
+	if not fx.is_empty() and BattlePresentation.active(BattlePresentation.elapsed(delay)):return
+	var opacity := clampf(result_feedback_left/.16,0.0,1.0)
+	var tone := Color("eba6a5") if phase=="lose" else gold_c
+	var w := 244.0
+	box(640-w*.5,143,w,51,Color(ink,opacity*.88))
+	draw_rect(Rect2(640-w*.5,143,w,51),Color(tone,opacity),false,1.5)
+	draw_string(font,Vector2(640-w*.5,176),"队伍倒下" if phase=="lose" else "胜利",HORIZONTAL_ALIGNMENT_CENTER,w,24,Color(tone,opacity))
+func draw_evolution_feedback() -> void:
+	if evolution_feedback_left<=0.0:return
+	box(31,87,354,41,Color("182431"))
+	draw_rect(Rect2(31,87,354,41),gold_c,false,1.5)
+	txt(44,113,"烛尾兽  →  烬冠龙    进化完成",18,gold_c)
+	draw_rect(EVOLUTION_DISMISS_RECT,Color("305263"))
+	txt(338,113,"Esc ×",14)
 func _draw():
 	buttons.clear()
-	valley()
+	if not runtime_skin.draw_arena(self):ArenaStage.scene(self,clock)
 	box(0,0,1280,76,ink)
 	txt(30,47,"幻 灵 远 征",26,gold_c)
 	txt(208,45,"暮光山谷    /    第 "+str(day)+" 天",19)
@@ -284,41 +396,55 @@ func _draw():
 		if phase=="camp":
 			p.hp=health(p)
 			p.cap=p.hp
-		beast(p)
-	for p in foes:beast(p)
-	if phase=="fight" and delay>0:
-		for f in fx:
-			var a=f[0]-Vector2(0,45)
-			var b=f[1]-Vector2(0,45)
-			var end=a.lerp(b,min(1,(.58-delay)*6))
-			draw_line(a,end,Color(f[3],.32),13,true)
-			draw_line(a,end,f[3],4,true)
-			draw_circle(end,8,pale)
-			txt(b.x-26,b.y-55+delay*60,"-"+str(f[2]),29,gold_c)
-	box(0,413,1280,307,ink)
-	txt(32,446,note,19,gold_c)
-	for i in gifts.size():txt(915+i*85,446,"◆ "+G[gifts[i]],16,gold_c)
+	# 先绘远排，最后统一绘制 HUD，不让前排形体盖住后排血条。
+	var units=party+foes
+	units.sort_custom(func(a,b):return visual_anchor(loc(a)).y<visual_anchor(loc(b)).y)
+	for p in units:beast(p)
+	for p in units:beast_hud(p)
+	draw_battle_feedback()
+	draw_result_feedback()
+	# 面板从舞台分层；文案、操作与碰撞区留在原来的位置。
+	box(0,413,1280,307,Color("111923"))
+	box(0,413,1280,1,Color("5c675f"))
+	box(0,414,1280,41,Color("192431"))
+	txt(32,443,note,18,gold_c)
+	for i in gifts.size():txt(915+i*85,443,"◆ "+G[gifts[i]],16,gold_c)
 	if phase=="camp":
-		txt(32,496,"荒野邂逅   /   每日刷新",21)
+		box(24,462,470,239,Color("17232e"))
+		box(522,462,736,239,Color("182631"))
+		box(24,462,470,43,Color("1d3040"))
+		box(522,462,736,43,Color("213745"))
+		txt(37,491,"荒野邂逅",22,pale)
+		txt(146,491,"每日刷新",15,dim)
 		btn(369,468,115,"刷新  1 金","roll",gold>0)
-		txt(536,496,"出战队伍   "+str(party.size())+" / 4",21)
+		txt(537,491,"出战队伍",22,pale)
+		txt(657,491,str(party.size())+" / 4",18,Color("8fc6b2"))
 		btn(1022,466,225,"挑战夜魇王  →" if day==5 else "开始战斗  →","fight",true,true)
 		for i in offers.size():
 			var p=offers[i]
 			var y=515+i*61
-			box(32,y,452,55,Color("1d3040"))
-			box(32,y,4,55,Color(C[p.k]))
-			txt(48,y+23,N[p.k]+" · "+T[p.trait_id],17,Color(C[p.k]))
-			txt(48,y+45,["点燃目标，为赤羽隼蓄势","施加潮湿，配合雷与冰","潮湿时导电并弹射","潮湿时碎冰并冻结","引爆点燃，额外伤害 32","全队受击减伤 5"][p.k],15,dim)
+			var tint=Color(C[p.k])
+			box(32,y,452,55,Color("223442"))
+			draw_circle(Vector2(49,y+18),4,tint)
+			txt(60,y+24,N[p.k]+" · "+T[p.trait_id],18,pale)
+			txt(60,y+45,["点燃目标，为赤羽隼蓄势","施加潮湿，配合雷与冰","潮湿时导电并弹射","潮湿时碎冰并冻结","引爆点燃，额外伤害 32","全队受击减伤 5"][p.k],15,dim)
 			btn(333,y+8,141,"换性格  3 金" if owned(p.k) else "捕捉  3 金","catch"+str(i),gold>=3 and (party.size()<4 or owned(p.k)!=null))
 		for i in 4:
 			var y=515+i*48
-			box(535,y,712,44,Color("1b2c3b"))
 			if i>=party.size():
-				txt(552,y+28,"＋    等待幻灵加入",16,dim)
+				draw_rect(Rect2(535,y,712,44),Color("364956"),false,1)
+				txt(550,y+28,"＋   等待幻灵加入",15,dim)
 				continue
 			var p=party[i]
-			txt(550,y+29,(E[p.k] if p.evo else N[p.k])+"   Lv."+str(p.lv)+"   "+T[p.trait_id]+"   "+S[p.k]+"   攻 "+str(power(p)),17,Color(C[p.k]))
+			var tint=Color(C[p.k])
+			box(535,y,712,44,Color("294052") if i==0 else Color("223645"))
+			box(535,y,3,44,tint)
+			draw_circle(Vector2(558,y+22),10,Color(tint,.15))
+			draw_circle(Vector2(558,y+22),3.5,tint)
+			txt(575,y+28,E[p.k] if p.evo else N[p.k],19,pale)
+			txt(691,y+28,"Lv."+str(p.lv)+"   "+T[p.trait_id]+"   "+S[p.k],16,dim)
+			box(865,y+9,86,26,Color("1a2a36"))
+			txt(876,y+27,"攻 "+str(power(p)),16,tint)
 			btn(966,y+2,96,"前排" if i==0 else "调前排","front"+str(i),i>0)
 			btn(1070,y+2,170,"已进化" if p.evo else "进化" if p.lv==3 else "训练  2 金","train"+str(i),not p.evo and (p.lv==3 or gold>=2),p.lv==3)
 	else:
@@ -330,9 +456,20 @@ func _draw():
 		elif phase=="fight":
 			for i in party.size():
 				var p=party[i]
-				txt(47+i*302,596,N[p.k]+"   "+S[p.k]+"   "+str(p.hp)+" / "+str(p.cap),19,Color(C[p.k]))
+				var x=45+i*302
+				var tint=Color(C[p.k])
+				box(x,550,282,95,Color("1e303d"))
+				box(x,550,3,95,tint)
+				box(x+14,566,29,27,Color(tint,.20))
+				txt(x+21,585,str(i+1),16,tint)
+				txt(x+52,586,E[p.k] if p.evo else N[p.k],21,pale)
+				txt(x+218,585,S[p.k],16,dim)
+				txt(x+16,615,str(p.hp)+" / "+str(p.cap),16,dim)
+				box(x+16,625,250,6,Color("12202a"))
+				box(x+16,625,250.0*clampf(float(p.hp)/maxf(1.0,float(p.cap)),0.0,1.0),6,tint)
 		else:
 			btn(45,562,200,"重玩同一种子","same")
 			btn(260,562,200,"新的远征","new",true,true)
 		txt(45,670,"泡泡鲸 → 霆光貂 / 霜角鹿     ·     烛尾兽 → 赤羽隼     ·     同伴按队伍顺序出手",18,dim)
 	if flash>0:box(0,0,1280,720,Color(1,.83,.5,flash))
+	draw_evolution_feedback()

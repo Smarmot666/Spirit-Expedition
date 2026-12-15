@@ -1,5 +1,7 @@
 # 幻灵远征
 
+[美术资源与设计稿预览](art/README.md) · [六只基础幻灵造型记录](docs/pet-reference-01.md)
+
 **[项目设计与决策档案](docs/design-archive.md)** · [工程状态](docs/current.md) · [Q136～144](docs/decisions-136-144.md)
 
 ## 暮光山谷 · 重建原型

@@ -26,3 +26,13 @@ Q155 用六只二阶幻灵检查站位、体型和遮挡。阵容数量与格数
 - 每次新增图片同步更新索引，记录来源、用途、授权信息和验收意见。定稿前核对商用与再分发许可。
 - 美术原稿保留在仓库根目录 art 下。将来接入游戏时，仅将运行所需的导出文件放入 expedition/assets，避免概念稿进入游戏包。
 - 在仓库根目录运行 `sha256sum -c art/SHA256SUMS` 核对图片完整性。
+
+## V4 · 已接入的试玩美术（非商业定稿）
+
+| 资源 | 运行位置 | 来源 |
+| --- | --- | --- |
+| 月纹遗迹空场 | [arena-ruins.png](../expedition/runtime_art/arena-ruins.png) | 参照 arena-02 的镜头和构图，AI 辅助另生成；运行图同时保留原始 PNG |
+| 影兽、夜魇王、赤羽隼、泡泡鲸 | [runtime_art](../expedition/runtime_art/) | [AI 辅助生成的透明源图集](concepts/creatures/v4-runtime-atlas-source.png)，分成独立透明贴图 |
+| 烛尾兽与烬冠龙 | [art_preview](../expedition/art_preview/) | 从现有第二版候选图按角色取样；沿用初版切片资产，不是原工程资源恢复 |
+
+本批未购买外部付费素材，生成平台配额未按资产单独核算。请保留来源记录，商用与再分发条件待发布前核查。其他幻灵或进化形态仍有几何占位，本轮不视为图鉴验收。校验见 [SHA256SUMS](../expedition/runtime_art/SHA256SUMS)，实机证据及未验事项见[工程状态](../docs/current.md)。

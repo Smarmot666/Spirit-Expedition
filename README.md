@@ -6,9 +6,9 @@
 
 ## 暮光山谷 · 重建原型
 
-五日远征二维试玩版仅用于验证玩法。临时宠物造型未通过美术验收，原版资产仍待找回。
+V4 是重建的五日二维试玩版，包含进化、出击和受击反馈，以及 V4 遗迹与部分角色美术。剩余角色和原版资产仍待处理，详见[工程状态](docs/current.md)。
 
-Windows 11 安装 Python 3 后，下载并解压 [离线试玩包](builds/Expedition-Win.zip)，双击 Play.cmd。如浏览器未自动打开，请访问 http://127.0.0.1:53129/ 。退出时关闭命令行窗口。
+旧版留档（非 V4）：Windows 11 安装 Python 3 后，可下载并解压 [旧离线试玩包](builds/Expedition-Win.zip)，双击 Play.cmd。如浏览器未自动打开，请访问 http://127.0.0.1:53129/ 。退出时关闭命令行窗口。
 
 开发请用 Godot 4.7.2 导入 [expedition/project.godot](expedition/project.godot) 并按 F5。详见[工程说明](expedition/README.md)。
 

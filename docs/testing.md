@@ -71,3 +71,34 @@ python tools/check_review.py http://127.0.0.1:3128/
 - 单测失败先看 FAIL 行和首个脚本错误。样本不一致先核对 Godot 版本、导出内容和规则差异。
 - 样本一致但页面分数错误时，检查服务目录、样本键和按钮状态。页面正常但脚本无法启动时，检查当前 Python 环境及浏览器安装。
 - 上述测试只覆盖独立模块。完整游戏恢复后另测固定种子下的胜负、剩余生命和事件序列，分别比较普通、跳过演出和两倍速。记录种子、输入、提交号和首个差异帧。
+
+## V4 · 表现和运行素材验收
+
+在仓库根目录使用 Godot 4.7.2。先 `godot --headless --path expedition --import`，再按下表执行 `godot --headless --path expedition -s <脚本>`。每项退出码应为 0，相关失败计数为 0。
+
+| 脚本 | 通过条件 |
+| --- | --- |
+| `tests/evolution_battle_test.gd` | 首击 30→43，反击 11；免费进化 |
+| `tests/contract_trace.gd` | 两次训练后 6 金；自然结束、Esc、点击关闭、直接开战均不改变首战 |
+| `tests/presentation_trace.gd` | 1×／3× 在 30fps 抓得到出击、受击和结算；表现读取既有伤害 |
+| `tests/runtime_art_contract.gd` | 实际主场景读到 5 张运行素材，4 张精灵边缘保持透明 |
+| `tests/variant_trace.gd` | 五日通过；跳过和倍速不改结算；67 条 `TRACE ` 与 [v2 固定基准](../expedition/tests/seed42-v2.trace)一致 |
+
+用 Linux shell 对照基线（不改样本）：
+
+~~~sh
+trace_dir=$(mktemp -d)
+godot --headless --path expedition -s tests/variant_trace.gd > "$trace_dir/run.log"
+grep -F 'VARIANT_FAILURES=0 TRACE_STEPS=67' "$trace_dir/run.log"
+grep '^TRACE ' "$trace_dir/run.log" > "$trace_dir/trace"
+diff -u expedition/tests/seed42-v2.trace "$trace_dir/trace"
+(cd expedition/runtime_art && sha256sum -c SHA256SUMS)
+~~~
+
+视觉录制用真实带显示的 Godot，不加 `--headless`。在固定种子 42 按两次训练、免费进化、捕捉赤羽隼、进入首战；对照两档视口的同场景画面，检查血条、按钮、首击、3× 末击和胜利横幅。可用下方命令录制同一操作；输出到仓库外目录，不提交临时录像。
+
+~~~sh
+godot --path expedition --resolution 1280x720 --write-movie /tmp/spirit-v4.avi --fixed-fps 30 -s tests/record_variants.gd -- B
+~~~
+
+960×540 的可读性以实际 viewport 截图为证据；Movie Maker 可能统一输出 1280×720。夜魇王单独摆位截图不表示录制过整局五日通关。证据及 Web/Windows 的实测边界见 [工程状态](current.md)。

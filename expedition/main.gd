@@ -10,6 +10,11 @@ const FIRE_BASE=preload("res://art_preview/base.png")
 const FIRE_EVOLVED=preload("res://art_preview/evolved.png")
 const EVOLUTION_FEEDBACK_SECONDS=0.78
 const EVOLUTION_DISMISS_RECT=Rect2(330,88,54,37)
+const Skills=preload("res://skills.gd")
+var v5=true
+var kit=Skills.new()
+var draft=[]
+var panel=false
 var phase="camp"
 var party=[]
 var foes=[]
@@ -37,6 +42,9 @@ func _ready():
 func pet(k):
 	return {k=k,lv=1,evo=false,trait_id=rng.randi_range(0,2),hp=1,cap=1}
 func start(value):
+	kit=Skills.new()
+	draft=[]
+	panel=false
 	evolution_feedback_left=0.0
 	run_seed=value
 	rng.seed=value
@@ -52,6 +60,8 @@ func roll():
 	offers=[]
 	for i in 3: offers.append(pet(pick(pool)))
 func camp():
+	if v5:
+		for unit in party:unit.shield=0
 	result_feedback_left=0.0
 	phase="camp"
 	fx.clear()
@@ -73,6 +83,17 @@ func health(p):
 func act(a):
 	buttons.clear()
 	var i=int(a.right(1))
+	if v5 and a.begins_with("skill"):
+		if phase!="camp":return
+		if a=="skills":panel=not panel
+		elif panel:
+			if a.begins_with("skillpick") and i in draft:
+				kit.learned.append(i)
+				draft.clear()
+			elif a.begins_with("skillset"):kit.equip(i,int(a.substr(8,1)))
+			elif a=="skillpass" and owned(0).evo:kit.passive=1-kit.passive
+		return
+	if panel:return
 	if a=="new": start(randi()%99999)
 	elif a=="same": start(run_seed)
 	elif a=="speed": speed=3 if speed==1 else 1
@@ -95,16 +116,26 @@ func act(a):
 		if p.lv<3:
 			gold-=2
 			p.lv+=1
+			if v5 and p.k==0:
+				if p.lv==2:
+					draft=kit.candidates(run_seed)
+					panel=not draft.is_empty()
+				else:
+					kit.learned.append(1)
+					if not kit.manual:kit.slots[0]=1
 		else:
 			var first_fire_evolution = p.k==0 and not p.evo
 			p.evo=true
 			note=N[p.k]+"   →   "+E[p.k]+"    进化完成"
 			if first_fire_evolution:
+				if v5:kit.evolve()
 				evolution_feedback_left=EVOLUTION_FEEDBACK_SECONDS
 			elif p.k!=0:
 				flash=0.65
 	elif a=="fight":
+		if v5:kit.reset()
 		for p in party:
+			if v5:p.shield=0
 			p.cap=health(p)
 			p.hp=p.cap
 		phase="fight"
@@ -139,33 +170,46 @@ func turn():
 			note="冻结  ·  敌人跳过本次行动"
 			return
 		var q=first(party)
-		var loss=hit(p,q,max(1,p.atk-5*int(owned(5)!=null)))
+		var damage=max(1,p.atk-5*int(owned(5)!=null))
+		var absorbed=min(q.get("shield",0),damage)
+		if absorbed:q.shield-=absorbed
+		var loss=hit(p,q,damage-absorbed)
 		note="暗影冲击   ·   "+N[q.k]+" 受到 "+str(loss)+" 点伤害"
+		if absorbed:note+="   ·   护盾吸收 "+str(absorbed)
 	else:
 		var q=first(foes)
 		var dmg=power(p)
 		var label=S[p.k]
 		var total=0
 		if p.trait_id==2: dmg+=rng.randi_range(0,10)
-		if p.k==1:q.wet=true
-		if p.k==0:q.burn=true
-		if p.k==4 and q.get("burn",false):
-			dmg+=32+32*int(gifts.has(2))
-			q.burn=false
-			label="烈焰引爆"
-		if p.k==3 and q.get("wet",false):
-			dmg+=24+30*int(gifts.has(3))
-			q.skip=true
-			label="碎冰 · 冻结"
-		if p.k==2 and q.get("wet",false):
-			dmg+=28*(2 if gifts.has(0) else 1)
-			label="潮湿 × 导电"
-			for t in foes:
-				if t!=q and t.hp>0:
-					total+=hit(p,t,14)
-					if not gifts.has(1): break
-		total+=hit(p,q,dmg)
-		note=(E[p.k] if p.evo else N[p.k])+"   /   "+label+"     × "+str(fx.size())+"    实际扣血  "+str(total)
+		if v5 and p.k==0:
+			note=(E[0] if p.evo else N[0])+"   /   "+kit.cast(self,p,q,dmg)
+		else:
+			var bonus=0
+			if p.k==1:q.wet=true
+			if p.k==0:q.burn=true
+			if p.k==4 and q.get("burn",false):
+				bonus=32+32*int(gifts.has(2))
+				dmg+=bonus
+				q.burn=false
+				label="烈焰引爆"
+			if p.k==3 and q.get("wet",false):
+				dmg+=24+30*int(gifts.has(3))
+				q.skip=true
+				label="碎冰 · 冻结"
+			if p.k==2 and q.get("wet",false):
+				dmg+=28*(2 if gifts.has(0) else 1)
+				label="潮湿 × 导电"
+				for t in foes:
+					if t!=q and t.hp>0:
+						total+=hit(p,t,14)
+						if not gifts.has(1): break
+			var effective=bonus>0 and q.hp>dmg-bonus
+			total+=hit(p,q,dmg)
+			if v5 and effective:kit.spread(foes)
+			note=(E[p.k] if p.evo else N[p.k])+"   /   "+label+"     × "+str(fx.size())+"    实际扣血  "+str(total)
+			if v5 and bonus:note+="   引爆实扣 "+str(max(0,total-(dmg-bonus)))
+
 	if not first(party):
 		phase="lose"
 		result_feedback_left=.48
@@ -216,11 +260,14 @@ func btn(x,y,w,label,key,active=true,bright=false):
 	draw_rect(rect,gold_c if active and hover else Color("57707a"),false,1)
 	draw_string(font,Vector2(x,y+26),label,HORIZONTAL_ALIGNMENT_CENTER,w,17,ink if bright and active else pale if active else dim)
 func _input(e):
+	if panel and e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
+		act("skills")
+		return
 	if evolution_feedback_left>0.0 and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
 		evolution_feedback_left=0.0
 		return
 	if e is InputEventMouseButton and e.pressed and e.button_index==1:
-		if evolution_feedback_left>0.0 and EVOLUTION_DISMISS_RECT.has_point(e.position):
+		if not panel and evolution_feedback_left>0.0 and EVOLUTION_DISMISS_RECT.has_point(e.position):
 			evolution_feedback_left=0.0
 			return
 		for b in buttons:
@@ -419,6 +466,7 @@ func _draw():
 		btn(369,468,115,"刷新  1 金","roll",gold>0)
 		txt(537,491,"出战队伍",22,pale)
 		txt(657,491,str(party.size())+" / 4",18,Color("8fc6b2"))
+		if v5:btn(748,466,256,"待领悟   ·   三选一" if draft else "技能库   /   "+Skills.NAMES[kit.slots[0]],"skills",true,not draft.is_empty())
 		btn(1022,466,225,"挑战夜魇王  →" if day==5 else "开始战斗  →","fight",true,true)
 		for i in offers.size():
 			var p=offers[i]
@@ -465,6 +513,9 @@ func _draw():
 				txt(x+52,586,E[p.k] if p.evo else N[p.k],21,pale)
 				txt(x+218,585,S[p.k],16,dim)
 				txt(x+16,615,str(p.hp)+" / "+str(p.cap),16,dim)
+				if v5:
+					if p.k==0 and p.evo:txt(x+115,615,"能量 "+str(kit.energy)+"/2",15,gold_c)
+					if p.shield:txt(x+195,615,"盾 "+str(p.shield),15,Color("87dcff"))
 				box(x+16,625,250,6,Color("12202a"))
 				box(x+16,625,250.0*clampf(float(p.hp)/maxf(1.0,float(p.cap)),0.0,1.0),6,tint)
 		else:
@@ -473,3 +524,46 @@ func _draw():
 		txt(45,670,"泡泡鲸 → 霆光貂 / 霜角鹿     ·     烛尾兽 → 赤羽隼     ·     同伴按队伍顺序出手",18,dim)
 	if flash>0:box(0,0,1280,720,Color(1,.83,.5,flash))
 	draw_evolution_feedback()
+	if panel:draw_skills()
+
+func draw_skills():
+	buttons.clear()
+	box(0,0,1280,720,Color("08121edc"))
+	box(148,74,984,572,Color("142330"))
+	draw_rect(Rect2(148,74,984,572),Color("547481"),false,2)
+	box(148,74,984,4,gold_c)
+	var p=owned(0)
+	var choosing=not draft.is_empty()
+	txt(190,133,"领悟新技能   /   三选一" if choosing else "战前技能库",29,gold_c)
+	txt(575,131,("烬冠龙" if p.evo else "烛尾兽")+"    Lv."+str(p.lv),20)
+	btn(900,101,189,"稍后选择" if choosing else "返回营地","skills")
+	if choosing:
+		txt(192,178,"选择后收入技能库，本局有效。可自由换装，暂缓不会改变候选。",18,dim)
+		for j in draft.size():
+			var id=draft[j]
+			var y=206+109*j
+			box(190,y,900,97,Color("203645"))
+			box(190,y,5,97,Color(["ff916b","6bd9c9","f6c980"][id-2]))
+			txt(216,y+39,Skills.NAMES[id],24)
+			txt(216,y+73,Skills.DESC[id],18,dim)
+			btn(920,y+29,135,"领悟","skillpick"+str(id),true,true)
+		txt(192,593,"主动技能释放后，接下来 3 次自身行动进入冷却。追焰需要队友或自己先点燃目标。",17,gold_c)
+		return
+	txt(190,178,"优先级    "+("焚烧领域（满 2 能量）   →   " if p.evo else "")+"主动一   →   "+("主动二   →   " if p.evo else "")+"普攻    /    冷却 3 次自身行动",17,dim)
+	txt(190,219,"普攻   "+("吐息  ·  额外攻击第二目标" if p.evo else "火花  ·  点燃首敌"),17)
+	txt(604,219,"被动   "+("传焰  ·  引爆后点燃第二存活敌人" if kit.passive else "余温  ·  首次点燃获得 6 护盾"),17)
+	if p.evo:btn(979,193,110,"切换被动","skillpass")
+	for j in kit.learned.size():
+		var id=kit.learned[j]
+		var y=250+j*69
+		var on=id in kit.slots
+		box(190,y,900,62,Color("294553") if on else Color("1c303e"))
+		txt(211,y+38,Skills.NAMES[id],20,gold_c if on else pale)
+		txt(363,y+38,Skills.DESC[id],17,dim)
+		for index in kit.slots.size():
+			var active=kit.slots[index]==id
+			var valid=not active and (on or id>=2 or not p.evo or kit.slots[1-index]>=2)
+			var title=("已装" if active else "装入")+("一" if index==0 else "二")
+			btn(831+index*125,y+11,110,title,"skillset"+str(index)+str(id),valid,valid)
+	txt(190,586,["训练至 2 级可领悟一项新技能。","训练至 3 级，获得炽焰冲撞并开放免费进化。","进化解锁第二主动、终极和新被动。","焚烧领域   /   全体 130% 并点燃。主动或普攻后获得 1 能量。"][3 if p.evo else p.lv-1],17,gold_c)
+	txt(190,617,"冲撞系列仅可装备一个版本。点击另一槽可交换顺序。",16,dim)

@@ -123,3 +123,11 @@ godot --path expedition --resolution 1280x720 --write-movie /tmp/spirit-v4.avi -
 | ES12 | 同一存档分流烬冠龙与熔甲龙，对两名以上敌人分别首发引火、壁垒 | 前者使前两名存活目标点燃，后者全队各得 8 护盾；再施加 6 护盾仍为 8，受 11 伤害扣 3 血，战后护盾清零 |
 
 每次保存规则版本、种子、固定候选、操作序列、事件序号、配置快照、视口及首个差异。未建立事件或存储夹具的项标为待测，不以概念图或演出通过代替结算通过。
+
+## V5 实测补充 · 2026-12-15
+
+先按顶部导入。运行 godot --headless --path expedition -s tests/v5.gd 检查 ES01～04 已接入部分（首击及引爆、独立抽取与小池、暂缓、换槽、战中锁定、冷却、能量），另验护盾与三种选技的种子 42 通关。共 13 项。ES01 的反序、ES05～12 未整体通过验收。test.gd 和原 V4 专项脚本显式关闭 v5 保留原断言，默认主场景开启 v5。
+
+在工程根目录执行 godot --path expedition --fixed-fps 15 --write-movie demo.avi -s tests/record_v5.gd 录制主场景的种子 42 操作，预期 PASS loadout、PASS victory。可设 SPIRIT_STILLS 指向已存在的绝对目录保存三帧。另用 --resolution 960x540 检查小窗。
+
+离线重建时将 builds/Expedition-Win.zip 解压至空目录，在仓库根运行 godot --headless --path expedition --export-pack Web 绝对输出目录/index.pck 覆盖解压副本。进入该目录，用 Python 运行仓库 tools/v5_offline.py。用 Chromium 打开生成的 HTML，训练、领悟、装入一、回营训练、进化、开战，确认进入祝福页。分发时附 Godot 和字体许可。

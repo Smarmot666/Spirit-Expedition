@@ -1,6 +1,14 @@
 # 幻灵远征 · 工程状态
 
-更新：2026-12-15。当前可玩版本是重建版 **暮光山谷 V4**，在 `feat/twilight-expedition`、[草稿 PR #2](https://github.com/Smarmot666/Spirit-Expedition/pull/2)。本轮功能提交：[`3d3e993`](https://github.com/Smarmot666/Spirit-Expedition/commit/3d3e9933b27623f635db38917983a18662aa2a9f)。入口：Godot 4.7.2 打开 [expedition/project.godot](../expedition/project.godot)，按 F5。
+更新：2026-12-15。远端功能基线为 **暮光山谷 V4**，在 `feat/twilight-expedition`、[草稿 PR #2](https://github.com/Smarmot666/Spirit-Expedition/pull/2)。本轮功能提交：[`3d3e993`](https://github.com/Smarmot666/Spirit-Expedition/commit/3d3e9933b27623f635db38917983a18662aa2a9f)。入口：Godot 4.7.2 打开 [expedition/project.godot](../expedition/project.godot)，按 F5。
+
+## V5 试玩候选 · 本地待验收
+
+基于 2366932，尚未推送。下方 V4 记录保留作历史对照。
+
+- 已接入烛尾兽 2 级[领悟](evidence/v5/draft.png)、3 级强化与进化、[战前配装](evidence/v5/gear.png)、主动优先级、吐息、终极、余温与传焰、护盾和引爆实扣。新字体为 Noto Sans CJK SC 子集，许可见 expedition/LICENSE-font.txt。
+- 已验证 Godot 4.7.2 Linux 的 13 项新检查，三种选技均通过种子 42 五日远征。V4 对照与独立连锁检查通过。1280×720 和 [960×540](evidence/v5/gear-960.png) 主场景按钮自动操作通过，见[战斗帧](evidence/v5/combat.png)。Chromium 离线打开到[首战奖励](evidence/v5/web-reward.png)，本地文件协议下有 Service Worker 注册提示，不影响此次首战。
+- 待验收 Windows 浏览器、更多种子平衡及五日浏览器全流程。其余物种保留 V4 行动。未接入领悟引火、回响泉、熔甲龙、跨局存档。下一步先补 ES05 的有效引爆去重与战后领悟。
 
 ## 已完成
 

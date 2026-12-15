@@ -1,6 +1,7 @@
 extends SceneTree
 func _initialize():
 	var g=load("res://main.gd").new()
+	g.v5=false
 	g.start(42)
 	g.act("train0")
 	g.act("train0")

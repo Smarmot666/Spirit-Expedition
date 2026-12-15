@@ -1,0 +1,92 @@
+extends SceneTree
+var failures=0
+func check(ok,label):
+	print("PASS " if ok else "FAIL ",label)
+	if not ok:failures+=1
+
+func _initialize():
+	var g=load("res://main.tscn").instantiate()
+	g.start(42)
+	var state=g.rng.state
+	g.act("train0")
+	var draft=g.draft.duplicate()
+	g.act("skills")
+	g.act("skills")
+	check(g.panel and g.draft==draft and draft.size()==3 and state==g.rng.state,"stable draft")
+	check(g.kit.candidates(42,[])==[] and g.kit.candidates(42,[2,2])==[2] and g.kit.candidates(42,[2,3]).size()==2,"small pools")
+	g.act("skills")
+	g.act("train0")
+	g.act("train0")
+	g.act("skills")
+	g.act("skillpick4")
+	g.act("skillpick3")
+	g.act("skillset04")
+	g.act("skillset14")
+	check(g.kit.slots==[5,4] and not g.kit.learned.has(3),"defer, learn once, swap")
+	g.act("skillset00")
+	g.act("skillset11")
+	g.act("skillset13")
+	check(g.kit.slots==[0,4],"reject duplicates and unlearned")
+	g.act("skillset04")
+	g.act("skills")
+	g.act("fight")
+	g.act("skills")
+	g.turn()
+	check(not g.panel and g.kit.history==[0] and not g.kit.cooldown.has(4),"locked; skip pursuit")
+	g.start(42)
+	g.party[0].trait_id=1
+	g.act("train0")
+	g.act("skillpick2")
+	g.act("skills")
+	g.act("train0")
+	g.act("train0")
+	g.act("catch0")
+	g.party[1].trait_id=1
+	g.act("fight")
+	g.turn()
+	check(g.gold==3 and g.foes[0].hp==30,"ES01 charge")
+	g.turn()
+	check(g.phase=="reward" and g.note.contains("引爆实扣 15"),"ES01 burn contribution")
+	g.start(42)
+	g.act("train0")
+	g.act("skillpick3")
+	g.act("skillset03")
+	g.act("skills")
+	g.act("fight")
+	g.turn()
+	check(g.party[0].shield==12,"shield max")
+	g.turn()
+	check(g.party[0].shield==1 and g.party[0].hp==g.party[0].cap,"absorb 11")
+	g.start(42)
+	g.act("train0")
+	g.act("skillpick2")
+	g.act("skills")
+	g.act("train0")
+	g.act("train0")
+	g.foes[0].hp=2000
+	g.act("fight")
+	var energy=[]
+	for i in 4:
+		g.turn()
+		energy.append(g.kit.energy)
+		g.turn()
+	check(g.kit.history==[1,5,6,8] and energy==[1,2,0,1],"ES04 rotation")
+	for id in [2,3,4]:
+		g.start(42)
+		g.act("train0")
+		g.act("skillpick"+str(id))
+		g.act("skillset0"+str(id))
+		g.act("skills")
+		g.act("train0")
+		g.act("train0")
+		for day in 5:
+			if g.party.size()<4:g.act("catch0")
+			g.act("fight")
+			for step in 200:
+				if g.phase!="fight":break
+				g.turn()
+			if g.phase!="reward":break
+			g.act("gift0")
+		check(g.phase=="win" and g.day==5,"five days skill "+str(id))
+	g.free()
+	quit(failures)

@@ -10,6 +10,7 @@ func expect(actual, expected, label: String) -> void:
 func first_hit(evolve: bool) -> void:
 	# 使用主场景节点和实际按钮派发函数；无界面模式不检查坐标或画面。
 	var g = load("res://main.tscn").instantiate()
+	g.v5=false
 	g.start(42)
 	for level in range(2, 4):
 		g.act("train0")

@@ -8,6 +8,7 @@ func expect(ok: bool, label: String) -> void:
 
 func test_anchor_geometry() -> void:
 	var game = load("res://main.tscn").instantiate()
+	game.v5=false
 	game.start(42)
 	if game.has_method("visual_anchor"):
 		var ally := []

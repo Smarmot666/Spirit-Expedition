@@ -22,6 +22,7 @@ func json_state(g) -> String:
 
 func run(speed: int, skip: bool, seed: int) -> Array:
 	var game = scene.instantiate()
+	game.v5=false
 	game.start(seed)
 	game.act("train0")
 	expect(game.gold==8 and game.party[0].lv==2, "first training")

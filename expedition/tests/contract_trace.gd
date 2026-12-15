@@ -28,6 +28,7 @@ func click(g, position: Vector2) -> void:
 
 func run(mode: String) -> Array:
 	var g = load("res://main.tscn").instantiate()
+	g.v5=false
 	g.start(42)
 	var player = g.party.front()
 	var trait_id_at_start = player.trait_id

@@ -58,6 +58,7 @@ func still(tag: String) -> void:
 func record() -> void:
 	game=load("res://main.tscn").instantiate()
 	root.add_child(game)
+	game.v5=false
 	game.start(42)
 	pointer.z_index=50
 	root.add_child(pointer)

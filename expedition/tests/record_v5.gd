@@ -59,9 +59,11 @@ func record():
 	game=load("res://main.tscn").instantiate()
 	root.add_child(game)
 	game.start(42)
+
 	pointer.z_index=50
 	root.add_child(pointer)
 	await create_timer(1).timeout
+	still("camp")
 	action("train0")
 	await create_timer(2).timeout
 	still("draft")
@@ -83,6 +85,7 @@ func record():
 	await create_timer(.6).timeout
 	capture_one()
 	await create_timer(.7).timeout
+	still("team")
 	action("fight")
 	await create_timer(.4).timeout
 	still("combat")

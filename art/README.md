@@ -36,3 +36,29 @@ Q155 用六只二阶幻灵检查站位、体型和遮挡。阵容数量与格数
 | 烛尾兽与烬冠龙 | [art_preview](../expedition/art_preview/) | 从现有第二版候选图按角色取样；沿用初版切片资产，不是原工程资源恢复 |
 
 本批未购买外部付费素材，生成平台配额未按资产单独核算。请保留来源记录，商用与再分发条件待发布前核查。其他幻灵或进化形态仍有几何占位，本轮不视为图鉴验收。校验见 [SHA256SUMS](../expedition/runtime_art/SHA256SUMS)，实机证据及未验事项见[工程状态](../docs/current.md)。
+
+## V6 幻灵形态试用稿
+
+本轮用 OpenAI 图像生成创建透明图集，裁切缩放后存于 expedition/runtime_art。无第三方采购，采购费 0，生成服务成本未单独统计。使用范围按生成服务条款，供项目试用，发布前复核授权与造型。原有烛尾兽、烬冠龙、泡泡鲸、赤羽隼、敌人及棋盘沿用 V5。文件哈希见同目录 SHA256SUMS。
+
+| 基础形态 | 进化形态 |
+|---|---|
+| 霆光貂 marten.png | 雷冕兽 tiger.png |
+| 霜角鹿 deer.png | 冰川灵 stag.png |
+| 苔岩龟 turtle.png | 森岳灵 mountain.png |
+| 泡泡鲸 bubble-whale.png | 月海鲸 moon.png |
+| 赤羽隼 crimson-falcon.png | 焚天凰 phoenix.png |
+
+[基础队伍](../docs/evidence/v6/roster0.png) · [进化队伍](../docs/evidence/v6/roster2.png) · [悬浮检查](../docs/evidence/v6/roster3.png)
+
+## V7 烛尾兽三维试作
+
+以项目既有烛尾兽基础形态为造型参考。模型、材质、程序动作和灯光在 [candle.gd](../expedition/candle.gd) 内生成，本轮未引入外购模型、贴图或动作库，采购费 0。原参考图的授权状态沿用 V6，发布前仍须审查。本次为关节父子节点驱动的独立网格，尚未制作蒙皮骨骼和可交换的 GLB 文件。
+
+[近景](../docs/evidence/v7/close.png) · [正面](../docs/evidence/v7/angle.png) · [进攻](../docs/evidence/v7/strike.png) · [受击](../docs/evidence/v7/hurt.png)
+
+## V8 月泉战场
+
+[场景原图](../expedition/runtime_art/moonwell.png) 本轮以 OpenAI 图像生成创作，未采购第三方素材，采购费 0，生成服务成本未单列。按生成服务条款供项目试用，发布前复核。原图与旧棋盘均保留，校验值见 runtime_art/SHA256SUMS。三维台面、灯光和远景着色器由本项目在 Godot 中实现。台面六边形为纹理，远山、花树与灯台为背景画。基础烛尾兽为实时模型，其余仍用 V6 素材。
+
+[暮光](../docs/evidence/v8/day2.png) · [绯月](../docs/evidence/v8/fire.png) · [四人站位检查](../docs/evidence/v8/boss-fight.png)

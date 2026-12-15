@@ -1,5 +1,31 @@
 # 幻灵远征 · 工程状态
 
+## V8 月泉战场 · 2026-12-16 · 本地待验收
+
+延续 V7，远端 feat/twilight-expedition 仍在 2366932。保留五日、捕捉、站位顺序和战斗结算。验收目标为战斗台面扩大、投影跟随烛尾兽、普通战与首领战可区分。
+
+- [V7 营地](evidence/v7/camp.png) / [V8 营地](evidence/v8/camp.png)，[V7 首战](evidence/v7/combat.png) / [V8 首战](evidence/v8/combat.png)。同为种子 42、1280×720。战时场地由 337 像素高扩为 460 像素，台面与基础烛尾兽共享 37° 正交镜头和灯光，保留近景独立镜头。战斗卡片与场内血条同步扣血，飞行轨迹与落点读取原事件。
+- 新增[夜魇王战](evidence/v8/fire.png)绯红月色、灯火、瀑布流光、飘花和命中光。录屏分别来自首两日和五日回归的第五日，使用原有三倍速按钮加速首领战，已验证[第五天胜利](evidence/v8/result.png)。
+- 已验证 Godot 4.7.2 的台面投影、灯光复位、模型隐藏、表现隔离、五日与旧演出回归、连锁样本一致性和浏览器 12 种组合。Chromium 离线 960×540 到[首战奖励](evidence/v8/weboffline.png)。
+- 远山和建筑为绘制背景，六边形纹理铺在单块三维台面上。其他形态仍使用二维素材与模拟投影。待验收 Windows 真机性能与网页完整五日。
+
+## V7 烛尾兽三维试作 · 2026-12-16 · 本地待验收
+
+延续 V6 工作区，远端 feat/twilight-expedition 仍为 2366932。目标是让基础烛尾兽在营地和战场共享一个实时模型，近景演示不消耗资源，不改变战斗结算。
+
+- [V6 营地](evidence/v6/camp.png) 与 [V7 营地](evidence/v7/camp.png) 均为种子 42、1280×720。点击模型或右上方入口可[放大](evidence/v7/close.png)、[旋转](evidence/v7/angle.png)、试演攻击和受击。足底和尾光按模型投影定位。战斗事件驱动[前扑](evidence/v7/combat.png)和[受击](evidence/v7/impact.png)。
+- Godot 4.7.2 的姿态、真实事件联动、预览隔离、进化停用、重开恢复和相机边界检查通过。五日、技能、阵容、演出、连锁和样本回归通过。Chromium 960×540 离线打开[营地](evidence/v7/webcamp.png)、[近景](evidence/v7/webmodel.png)和[首战](evidence/v7/webbattle.png)。原生实机录制经旋转和动作预览后打到首战奖励。网页端降低曲面细分并使用 384×288 独立视口。
+- 验收范围仅覆盖基础烛尾兽。棋盘、烬冠龙和其余幻灵保留二维绘制。独立的三维视口没有与棋盘共享深度，地面阴影为投影模拟。待验收桌面硬件性能、完整网页五日和后续造型方向。
+
+## V6 美术试玩候选 · 本地待验收
+
+基于本地 V5 4caf62a，未推送。保留五日规则、随机数和战斗事件。验收目标为站立幻灵不再整体离地漂移，能从营地直接识别捕捉对象和队伍。
+
+- 已完成 8 个缺失形态、地面投影与脚底接触阴影、悬浮与火星、月光色调、队伍卡片和技能面板。[营地前](evidence/v6/before.png) / [后](evidence/v6/camp.png)，[首战前](evidence/v6/before-combat.png) / [后](evidence/v6/combat.png)，[满编构造场景](evidence/v6/roster3.png)。
+- 已验证 Godot 4.7.2 的五日、V5 三种领悟、规则及表现回归、12 个形态加载和 1280×720 主场景点击录制。Chromium 离线 960×540 到[首战奖励](evidence/v6/finalreward.png)。独立连锁测试、样本比对及 12 种网页组合通过。
+- 待验收 Windows 真机与网页完整五日。当前采用二维素材及投影，尚未实现 Q137 的三维模型、骨骼动画和独立肢体动作。
+
+
 更新：2026-12-15。远端功能基线为 **暮光山谷 V4**，在 `feat/twilight-expedition`、[草稿 PR #2](https://github.com/Smarmot666/Spirit-Expedition/pull/2)。本轮功能提交：[`3d3e993`](https://github.com/Smarmot666/Spirit-Expedition/commit/3d3e9933b27623f635db38917983a18662aa2a9f)。入口：Godot 4.7.2 打开 [expedition/project.godot](../expedition/project.godot)，按 F5。
 
 ## V5 试玩候选 · 本地待验收

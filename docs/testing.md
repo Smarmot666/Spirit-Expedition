@@ -131,3 +131,45 @@ godot --path expedition --resolution 1280x720 --write-movie /tmp/spirit-v4.avi -
 在工程根目录执行 godot --path expedition --fixed-fps 15 --write-movie demo.avi -s tests/record_v5.gd 录制主场景的种子 42 操作，预期 PASS loadout、PASS victory。可设 SPIRIT_STILLS 指向已存在的绝对目录保存三帧。另用 --resolution 960x540 检查小窗。
 
 离线重建时将 builds/Expedition-Win.zip 解压至空目录，在仓库根运行 godot --headless --path expedition --export-pack Web 绝对输出目录/index.pck 覆盖解压副本。进入该目录，用 Python 运行仓库 tools/v5_offline.py。用 Chromium 打开生成的 HTML，训练、领悟、装入一、回营训练、进化、开战，确认进入祝福页。分发时附 Godot 和字体许可。
+
+## V6 美术检查
+
+在仓库根目录运行。截图需可用图形显示。对照 V5 的 1280×720、种子 42，依次训练、选择技能 2、装入一、返回、训练、进化、检查技能库、捕捉首只异种、开战、领取祝福。对照营地与首战，观察脚底、敌方血条和技能切换。第二个脚本构造四套满编队伍，检查 12 个形态及首领同屏，不能作为实际通关证明。
+
+~~~sh
+godot --headless --path expedition --import
+export SPIRIT_STILLS="$(mktemp -d)"
+godot --path expedition --write-movie "$SPIRIT_STILLS/play.avi" --fixed-fps 15 -s tests/record_v5.gd
+godot --path expedition -s tests/roster.gd
+(cd expedition/runtime_art && sha256sum -c SHA256SUMS)
+~~~
+
+网页包在 960×540 下点击第一张卡片训练、选技、装入、返回、训练、进化、捕捉及开始战斗，检查首战奖励和控制台。Linux 无头 Chromium 独立连锁页使用临时 Fontconfig 配置加载 DejaVu Sans 和工程字体。
+
+## V7 烛尾兽三维样板
+
+Godot 4.7.2，从仓库根目录运行。第二条命令需要图形显示。录屏按 20 FPS 固定步长输出，不能代表设备实时帧率。
+
+~~~sh
+godot --headless --path expedition -s tests/candle_pose.gd
+export SPIRIT_STILLS="$(mktemp -d)"
+godot --path expedition --audio-driver Dummy --write-movie "$SPIRIT_STILLS/candle.avi" --fixed-fps 20 -s tests/candle_view.gd
+~~~
+
+- 对照 V6 和 V7 的 1280×720 营地，种子 42。观察站立时四脚是否保持接地，叶角与尾焰是否完整。画面检查之外，姿态测试抽查 144 个角度、相位和动作组合的网格包围盒。
+- 在营地点击烛尾兽，点两次右箭头，再按住左键横向拖动 432 个逻辑像素。点攻击、受击、返回营地，再开始战斗。检查近景期间队伍、金币和随机数不变，随后首战进入奖励。退出也可用 Esc。
+- 补测进化后视口更新停用，重新开局后恢复。棋盘、其他形态、营地卡片沿用 V6 的二维素材。
+
+## V8 月泉战场
+
+从仓库根目录执行。后两条需要图形环境，固定 20 FPS 的录屏不代表实时性能。种子 42，1280×720。第一段从营地开始，首战后选第一份祝福，捕捉首只，进入第二天。第二段按 V5 火雨分支逐回合推进前四天，记录第五天首领战至结算。两段非连续游玩，发布录屏在第 9.8 秒标明跳至第五日。
+
+~~~sh
+godot --headless --path expedition --import
+godot --headless --path expedition -s tests/moonwell_test.gd
+export SPIRIT_STILLS="$(mktemp -d)"
+godot --path expedition --fixed-fps 20 --write-movie "$SPIRIT_STILLS/first.avi" -s tests/field_view.gd
+godot --path expedition --fixed-fps 20 --write-movie "$SPIRIT_STILLS/night.avi" -s tests/night_view.gd
+~~~
+
+以图形环境运行 moonwell_test.gd 可另存构造的满队与首领站位。确认落脚点和血条均在场内，切换进化隐藏三维基础形态，光效到期复位且不改队伍、对手、金币、事件和随机数。网页包用同版 Godot 的 Web 导出包和已有离线 HTML 运行时，经 tools/v8_offline.py 更新。浏览器解压后点击开始战斗，检查三维场景与首战祝福。

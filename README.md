@@ -1,10 +1,16 @@
+# 幻灵远征 · 暮光山谷
+
+五日远征二维试玩版，待玩家验收。Windows 11 安装 Python 3 后，下载并解压 [离线试玩包](builds/Expedition-Win.zip)，双击 Play.cmd。如浏览器未自动打开，请访问 http://127.0.0.1:53129/ 。退出时关闭命令行窗口。
+
+开发请用 Godot 4.7.2 导入 [expedition/project.godot](expedition/project.godot) 并按 F5。详见[工程说明](expedition/README.md)。
+
 # 幻灵远征 · 连锁结算独立验证
 
 [Harness 工程手册](docs/harness.md) · [Codex 协作约定](AGENTS.md) · [回归测试](docs/testing.md)
 
 [Q136～144 决策](docs/decisions-136-144.md) · [工程状态与恢复说明](docs/current.md)
 
-本目录只包含本轮续记和独立模块，原版游戏及美术资产尚待恢复。解压后打开 review/index.html，或在根目录运行 `python -m http.server 3000 --directory review` 并访问 http://localhost:3000/ 。
+以下说明适用于独立连锁结算模块，原版游戏及美术资产尚待恢复。解压后打开 review/index.html，或在根目录运行 `python -m http.server 3000 --directory review` 并访问 http://localhost:3000/ 。
 
 ## 示例与边界
 

@@ -31,8 +31,8 @@ git log -1 --oneline FETCH_HEAD
 ## 提交与换环境
 
 - 查看 `git diff`，按文件暂存，执行 `git diff --cached --check` 和 `git diff --cached --stat`。避免提交本机配置、密钥、缓存和临时导出。
-- 本地提交后用 `git push -u origin HEAD` 推送任务分支。比较 `git rev-parse HEAD` 和 `git ls-remote origin refs/heads/分支名` 的哈希，后者要换成实际分支名。记录 PR 链接和目标分支。合并前 main 仍是旧版本。
-- 换机器前把未完成工作留在已同步的任务分支。新环境按分支取回，核对提交号后复测。未纳入 Git 的大文件另存可恢复副本并记录路径、授权和 SHA-256。仅有本地提交号无法在新环境取回文件。
+- 用户明确验收通过后再提交，并用 `git push -u origin HEAD` 推送任务分支。比较 `git rev-parse HEAD` 和 `git ls-remote origin refs/heads/分支名` 的哈希，后者要换成实际分支名。记录 PR 链接和目标分支。合并前 main 仍是旧版本。
+- 验收前在云端打包源码和必要资产，检查包内容并提供下载。换环境前保留独立副本，禁止为备份提前推送。验收并推送后可按分支恢复。新环境按分支取回，核对提交号后复测。未纳入 Git 的大文件另存可恢复副本并记录路径、授权和 SHA-256。仅有本地提交号无法在新环境取回文件。
 - 交接时更新[工程状态](current.md)中的能力边界。可直接使用下方格式。
 
 ~~~text

@@ -1,5 +1,7 @@
 # 幻灵远征 · 连锁结算独立验证
 
+[Harness 工程手册](docs/harness.md) · [Codex 协作约定](AGENTS.md) · [回归测试](docs/testing.md)
+
 [Q136～144 决策](docs/decisions-136-144.md) · [工程状态与恢复说明](docs/current.md)
 
 本目录只包含本轮续记和独立模块，原版游戏及美术资产尚待恢复。解压后打开 review/index.html，或在根目录运行 `python -m http.server 3000 --directory review` 并访问 http://localhost:3000/ 。
@@ -12,10 +14,4 @@
 
 ## 复测
 
-使用 Godot 4.7.2，在仓库根目录执行。最后一项需要 Playwright、Chromium 和已启动的本地服务。
-
-~~~sh
-godot --headless -s game/tests/chain_review_test.gd
-godot --headless -s game/tests/chain_review_export.gd -- review/samples.js
-python tools/check_review.py
-~~~
+从[回归测试清单](docs/testing.md)开始，依次运行 Godot 单测、临时导出比对和浏览器检查。

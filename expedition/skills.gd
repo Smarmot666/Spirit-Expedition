@@ -48,6 +48,13 @@ func reset():
 	history.clear()
 	warmed=false
 
+func select_skill(p,q):
+	if energy==2:return 6
+	for skill in slots:
+		if cooldown.get(skill,0)>0 or (skill==4 and not q.get("burn",false)):continue
+		return skill
+	return 8 if p.evo else 7
+
 func choose(p,q):
 	var id=8 if p.evo else 7
 	if energy==2:
@@ -64,11 +71,21 @@ func choose(p,q):
 	history.append(id)
 	return id
 
-func cast(game,p,q,attack):
-	var id=choose(p,q)
+func cast(game,p,q,attack,selected=-1):
+	var id=selected
+	if id<0:id=choose(p,q)
+	else:
+		if id==6:energy=0
+		elif p.evo:energy+=1
+		if id<6:cooldown[id]=90
+		history.append(id)
 	var hits=0
 	var total=0
-	for enemy in game.foes:
+	var targets=game.foes.duplicate()
+	if selected>=0:
+		targets.erase(q)
+		targets.push_front(q)
+	for enemy in targets:
 		if enemy.hp<=0:continue
 		var rate=RATE[id]
 		if hits>0:

@@ -62,3 +62,21 @@ Q155 用六只二阶幻灵检查站位、体型和遮挡。阵容数量与格数
 [场景原图](../expedition/runtime_art/moonwell.png) 本轮以 OpenAI 图像生成创作，未采购第三方素材，采购费 0，生成服务成本未单列。按生成服务条款供项目试用，发布前复核。原图与旧棋盘均保留，校验值见 runtime_art/SHA256SUMS。三维台面、灯光和远景着色器由本项目在 Godot 中实现。台面六边形为纹理，远山、花树与灯台为背景画。基础烛尾兽为实时模型，其余仍用 V6 素材。
 
 [暮光](../docs/evidence/v8/day2.png) · [绯月](../docs/evidence/v8/fire.png) · [四人站位检查](../docs/evidence/v8/boss-fight.png)
+
+V9 沿用项目已有 arena-02 概念对应的 runtime_art/arena-ruins.png、art_preview/base.png 及现有幻灵素材，沿用原授权范围，新增成本为零。仅在运行时恢复原图封闭区域的透明度。
+
+V10 独立方向样版复用 V9 遗迹、影兽和烛尾兽运行时贴图，新增前景花枝和粒子均为程序绘制，沿用项目素材授权，新增素材成本为零。
+
+V11 在 V10 基础上复用项目 runtime_art 中的 bubble-whale.png 与 marten.png，沿用原授权，程序动作无新增采购成本。
+
+V12 复用 V11 原项目精灵与棋盘，冲撞胸腹和四肢为程序绘制，头尾取自烛尾兽像素原稿。无新增采购成本，原素材沿用原授权。
+
+V13 的 arena-moss.png 由项目原图 arena-ruins.png 通过图像生成编辑去除六角线，原稿保留。沿用原素材授权范围，无新增外采。眼皮和待机变化由程序生成。
+
+V14 使用 sample13/melee.js 和 candle.png 生成 6×6 冲撞图集，文件为 PNG 数据 charge.bytes。原图及关节绘制沿用项目素材，无新增外采。
+
+V15 复用现有苔石战场、角色贴图和 V14 冲撞图集，无新增外采。近战短动作、远程轨迹、倒地和状态提示在 Godot 主场景内绘制。
+
+## V16 分层像素动作
+
+使用项目已有的 sample13/candle.png、expedition/art_preview/evolved.png 与 expedition/runtime_art 内的宠物、进化和敌方 PNG。沿用原素材授权范围，无新增外部美术或采购费用。使用 Node 和 @napi-rs/canvas 执行 `node tools/bake_motion.cjs`，按物种标记关节、足部、翼、尾和眼部，输出 expedition/runtime_art/motion-{0..13}.bytes（按形态独立存储，PNG 内容与原图集逐字节一致）。更新 SHA256SUMS 后运行 motion_test.gd。每形态 8×6 格，每格 256×192，移动和跑步各 10 帧，攻击和死亡各 14 帧，攻击索引 7 对齐命中。预览见 [图鉴](../docs/evidence/v16/103.png)。属程序分层动画初版，尚待验收。

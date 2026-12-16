@@ -13,7 +13,7 @@ func optional(name: String) -> Texture2D:
 	return ResourceLoader.load(path,"Texture2D") as Texture2D if ResourceLoader.exists(path,"Texture2D") else null
 
 func load_assets() -> void:
-	arena=optional("arena-ruins.png")
+	arena=optional("arena-moss.png")
 	shadow=optional("shadow-beast.png")
 	boss=optional("nightmare-king.png")
 	falcon=optional("crimson-falcon.png")

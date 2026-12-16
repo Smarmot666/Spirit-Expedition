@@ -173,3 +173,79 @@ godot --path expedition --fixed-fps 20 --write-movie "$SPIRIT_STILLS/night.avi" 
 ~~~
 
 以图形环境运行 moonwell_test.gd 可另存构造的满队与首领站位。确认落脚点和血条均在场内，切换进化隐藏三维基础形态，光效到期复位且不改队伍、对手、金币、事件和随机数。网页包用同版 Godot 的 Web 导出包和已有离线 HTML 运行时，经 tools/v8_offline.py 更新。浏览器解压后点击开始战斗，检查三维场景与首战祝福。
+
+## V9 像素遗迹
+
+默认在营地、近景和战斗中显示像素烛尾兽，战场为月纹遗迹。保持种子 42 的行动顺序与结算。用 V8 的 field_view.gd 和 night_view.gd 在 1280×720 复核首战和首领战，与 [V8](evidence/v8/combat.png) 对照。另检查营地点击烛尾兽、攻击与受击预览、退出、进化。旧版对照可在启动参数末尾加 `-- --v8`。
+
+从仓库根目录运行 SPIRIT_STILLS="$PWD/docs/evidence/v9" godot --headless --path expedition -s tests/pixel_layout.gd。检查两种阵容的营地及战斗精灵边界与相交情况。输出仅示意站位和满血条。
+
+## V10 首战方向样版
+
+在仓库根目录运行以下命令。需 Godot 4.7.2、Node、@napi-rs/canvas 及 ffmpeg。桌面打开生成的 HTML，以 1280×720 检查第 2 秒的腾空与阴影、第 4 秒的反击和末击剩余 52 生命。切换固定镜头、暂停并拖动进度。模拟输入测试不代替浏览器。
+
+```sh
+PET_OUT="$PWD/sample25/candle.png" godot --headless --path expedition -s tests/day_one_trace.gd | tail -1 >sample25/trace.json
+cd sample25
+node build.cjs
+node check.cjs
+bash movie.sh
+```
+
+## V11 合击镜头及动作
+
+沿用 V10 环境，在根目录执行以下命令。1280×720 复核前 5.6 秒三宠同框，影兽生命 71 → 47 → 32 → 0。切到单挑和固定镜头，检查眨眼、头冠、蓄力压低、离地收腿和落地回弹。
+
+```sh
+godot --headless --path expedition -s tests/group_trace.gd | tail -1 >sample11/group.json
+godot --headless --path expedition -s tests/day_one_trace.gd | tail -1 >sample11/trace.json
+cd sample11
+node build.cjs && node check.cjs && bash movie.sh
+```
+
+## V12 冲撞与落脚
+
+在 sample12 下使用 V11 的 Node 依赖运行 node build.cjs、node check.cjs、bash movie.sh、bash detail.sh。1280×720 检查 0.7 秒敌远我近、2.67 秒冲撞、8.04 秒单挑接触及随后落地。核对三宠生命扣减时点与单挑七次命中，固定镜头慢放核对四肢动作、暗影与爪尖。
+
+## V13 无网格与表情
+
+运行 godot --headless --path expedition -s tests/blink_test.gd 核对底图、三只基础形态的闭眼时机及随机数。sample13 沿用 V12 构建命令，detail.sh 输出近景。1280×720 确认地面无网格，点击近看表情，观察烛尾兽两次眨眼与泡泡鲸、霆光貂错开，再切回合击及单挑。五日版营地打开烛尾兽近景核对眼睛。
+
+## V14 五日版动作与镜头
+
+仓库根目录执行以下检查，图集烘焙和视频重放需要 Node、@napi-rs/canvas、ffmpeg。普通 Godot 导出需将 runtime_art/*.bytes 一并打包。本次使用同一工程的 V13 离线 HTML 作为运行时模板，脚本只更新主脚本与图集。
+
+```sh
+node tools/bake_charge.cjs
+godot --headless --path expedition -s tests/charge_test.gd
+godot --headless --path expedition -s tests/presentation_trace.gd
+godot --headless --path expedition -s tests/variant_trace.gd
+bash tools/capture14.sh
+python tools/v14_offline.py ../v13/Spirit-V13-Play.html ../v14/Spirit-V14.html
+```
+
+1280×720，基础烛尾兽未进化，保留初始技能和一倍速，进入首战。检查 0.68 秒接触、短暂停顿、回跳与血量变化，第二次出手是远程火花。切到固定镜头、三倍速或增加队友时，画面保持全景。构造种子 42，依次加入泡泡鲸、霆光貂，检查潮湿 × 导电与 32 实扣。末击结束再显示奖励。视频第 1 段为首日单挑，第 2 段使用测试阵容，重放不测鼠标与浏览器。
+
+## V15 实时模式
+
+仓库根目录，Godot 4.8。先导入一次。视频另需 Node、@napi-rs/canvas 和 ffmpeg。
+
+```sh
+godot --headless --path expedition --import
+godot --headless --path expedition -s tests/realtime_test.gd
+godot --headless --path expedition -s tests/realtime_matrix.gd
+godot --headless --path expedition -s tests/charge_test.gd -- --v14
+bash tools/capture15.sh
+python tools/v15_offline.py ../v14/Spirit-V14.html ../v15/Spirit-V15.html
+```
+
+实时测试覆盖固定种子近战留位、远程不后退、占位、两档倍速及培养两只幻灵的五日路线。矩阵测试为 24 个种子构造的第 3～5 日四宠满级阵容，对照战斗事件、终局、奖励、随机数及占位。仅作一致性验证，不推断实际胜率。旧的 test.gd 和 variant_trace.gd 仍测试兼容规则。离线包沿用 V14 Web 运行时，更新 main.gd、skills.gd、realtime.gd 及图集。
+
+1280×720，首次直接开战，观察接敌与第二次撕咬的落点。近战收势仍占接敌格，水球只由泡泡鲸等远程单位发射。进化后检查冷却时间、焚烧领域、镜头开关和下一日重置。回放第 1 段种子 42 单宠，第 2 段为第 3 日烛尾兽、泡泡鲸、霆光貂、苔岩龟。实际浏览器操作未测试。
+
+## V16 动作复验
+
+- 在根目录运行 `godot --headless --path expedition -s tests/motion_test.gd`，逐张检查 14 个图集 4 组动作有画面、无越界、每组至少 5 个不同帧。校验暂停、慢放、退出后种子不变、攻击接触帧、死亡优先级和停止位移。
+- 同样运行 tests/realtime_test.gd 和 tests/realtime_matrix.gd。种子 42 结算步为 51、60、63、105、186。24 组构造满编战在 1 倍和 3 倍一致。
+- 用 `bash tools/capture16.sh` 重放 1280×720 主场景指令，需 Node、@napi-rs/canvas、FFmpeg、Godot。看图鉴基础及进化四类动作，再看第三日四宠战。V15 第 264 帧对应本版第 382 帧。回放采用 Canvas 近似字体、混色和渐变。
+- 浏览器待验收。桌面 Chrome 或 Edge 解压运行 HTML，营地进入动作图鉴，逐项切换形态、动作、半速、暂停和返回。开战观察蓄力时低头、命中和收势，以及死亡是否原地淡出。离线重打包执行 `python tools/v16_offline.py ../v15/Spirit-V15.html ../v16/Spirit-V16.html`，也可复用 V16 的 HTML 作为输入模板，另选输出路径。

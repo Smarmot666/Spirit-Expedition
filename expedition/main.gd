@@ -11,10 +11,20 @@ const FIRE_EVOLVED=preload("res://art_preview/evolved.png")
 const EVOLUTION_FEEDBACK_SECONDS=0.78
 const EVOLUTION_DISMISS_RECT=Rect2(330,88,54,37)
 const Skills=preload("res://skills.gd")
+const Live=preload("res://realtime.gd")
+var realtime=not OS.get_cmdline_user_args().has("--v14")
+var rt=null
 var v5=true
 var kit=Skills.new()
 var draft=[]
 var panel=false
+var motion=preload("res://motion.gd").new()
+var gallery=false
+var gallery_bank=0
+var gallery_mode=0
+var gallery_age=0.0
+var gallery_pause=false
+var gallery_slow=false
 var phase="camp"
 var party=[]
 var foes=[]
@@ -41,24 +51,161 @@ var evolved=[]
 var model
 var field
 var inspect_pet=false
+var facing=1.0
 var spin=-.48
 var dragging=false
 var demo_start=-10.0
 var demo_hit=false
+# 仅缓存基础形态的眼皮帧，时钟不占用战斗随机数。
+var expressions=[]
+func build_expressions():
+	for k in 3:
+		var source=basic[k].get_image().duplicate()
+		source.convert(Image.FORMAT_RGBA8)
+		var eye=[Vector2i(148,63),Vector2i(320,169),Vector2i(234,141)][k]
+		var r=[Vector2(10.4,10.2),Vector2(23.7,23.6),Vector2(11,6.7)][k]
+		var frames=[basic[k]]
+		for closure in [.45,.76,1.0]:
+			var frame=source.duplicate()
+			for dx in range(-int(r.x)-1,int(r.x)+2):
+				for dy in range(-int(r.y*2),int(r.y*2)+1):
+					var slope=dx*.37 if k==2 else 0.0
+					var x=dx/r.x
+					var y=(dy-slope)/r.y
+					if x*x+y*y>1.19:continue
+					var v=y-closure*(-.08+.44*x*x)
+					var tone=source.get_pixel(eye.x-roundi(r.x*1.18),eye.y+roundi(dy*.30))
+					if absf(v)<.165 and absf(x)<.96 and closure>.7:
+						tone=Color("231228")
+					elif absf(v)<1.0-closure:
+						tone=source.get_pixel(eye.x+dx,eye.y+roundi(r.y*v/(1.0-closure)+slope))
+					frame.set_pixel(eye.x+dx,eye.y+dy,tone)
+			frames.append(ImageTexture.create_from_image(frame))
+		expressions.append(frames)
+
+func face_frame(k):
+	if k>=expressions.size():return basic[k]
+	var t=fposmod(clock,5.75)
+	var distance=6.0
+	for moment in [[.66,1.08,3.97],[1.35,4.61],[.38,2.65,5.2]][k]:
+		distance=minf(distance,absf(t-moment))
+	return expressions[k][3 if distance<.08 else 2 if distance<.13 else 1 if distance<.18 else 0]
+
+# 原稿保留了底色 RGB。只恢复下巴、焰芯和趾尖的封闭透明区。
+func candle_sprite():
+	var pixels=FIRE_BASE.get_image().duplicate()
+	var bounds=Rect2i(Vector2i.ZERO,pixels.get_size())
+	var stack=[Vector2i(99,117),Vector2i(87,120),Vector2i(91,117),Vector2i(153,98),Vector2i(25,47),Vector2i(27,58),Vector2i(147,134),Vector2i(123,140),Vector2i(74,140),Vector2i(119,140),Vector2i(61,139),Vector2i(153,133)]
+	while stack:
+		var point=stack.pop_back()
+		if not bounds.has_point(point):return FIRE_BASE
+		var color=pixels.get_pixelv(point)
+		if color.a>0:continue
+		color.a=1
+		pixels.set_pixelv(point,color)
+		for dir in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+			stack.append(point+dir)
+	return ImageTexture.create_from_image(pixels)
+
+
+# 冲撞沿用普通受击与血条的表现时钟，只有动作本身使用实际秒数。
+const CHARGE_INTERVAL=1.36
+const CONTACT=.68
+const RECOVER=1.25
+var charging=false
+var chain_label=""
+var moving_camera=true
+var charge_sheet: Texture2D
+
+func load_charge():
+	var image=Image.new()
+	var data=FileAccess.get_file_as_bytes("res://runtime_art/charge.bytes")
+	if image.load_png_from_buffer(data)==OK and image.get_size()==Vector2i(1740,1410):
+		charge_sheet=ImageTexture.create_from_image(image)
+
+func charge_seconds() -> float:
+	return CHARGE_INTERVAL-delay
+
+func animation_time() -> float:
+	if not charging:return BattlePresentation.elapsed(delay)
+	var t=charge_seconds()
+	if t<CONTACT:return t*BattlePresentation.IMPACT/CONTACT
+	return remap(t,CONTACT,RECOVER,BattlePresentation.IMPACT,BattlePresentation.END)
+
+func stage_zoom() -> float:
+	if rt!=null:
+		if not moving_camera or speed!=1 or rt.units.size()>2:return 1.0
+		var t=rt.tick-rt.ultimate
+		return 1+.06*smoothstep(0,14,t)*(1-smoothstep(17,27,t))
+	if not moving_camera or speed!=1 or field or party.size()!=1 or foes.size()!=1 or not charging:return 1.0
+	var t=charge_seconds()
+	return 1.0+.095*smoothstep(.1,CONTACT,t)*(1.0-smoothstep(.76,RECOVER,t))
+
+func stage_point(pos:Vector2) -> Vector2:
+	var pivot=Vector2(640,306)
+	return pivot+(pos-pivot)*stage_zoom()
+
+func charge_pose(origin:Vector2,target:Vector2) -> Dictionary:
+	var u=charge_seconds()-CONTACT
+	var t=u/(CONTACT if u<0 else .62)
+	var load_up=smoothstep(-1.04,-.68,t)*(1.0-smoothstep(-.67,-.45,t))
+	var run=smoothstep(-.65,-.27,t)
+	var leap=smoothstep(-.31,0,t)
+	var back=smoothstep(.115,.695,t)
+	var reach=(.38*run+.62*leap)*(1.0-back)
+	var direction=1.0 if origin.x<=target.x else -1.0
+	var scale=stage_zoom()
+	var goal=target+Vector2(-direction*137,38)*scale
+	var point=origin.lerp(goal,reach)-Vector2(direction*load_up*15,-load_up*6)
+	var height=13*pow(sin(TAU*clampf((t+.68)/.39,0,1)),2)+38*sin(PI*leap)+59*sin(PI*back)
+	return {point=point,alt=height*scale,reach=reach,dir=direction,frame=clampi(roundi(19+t*19),0,35),t=t}
+
+func draw_charge(origin:Vector2,target:Vector2):
+	var d=charge_pose(origin,target)
+	var anchor:Vector2=d.point
+	var foot=anchor-Vector2(0,d.alt)
+	var k=stage_zoom()*(1.0-.16*d.reach)*(1.02 if party.size()==1 else .93)
+	var crop=Rect2((d.frame%6)*290,floori(d.frame/6.0)*235,290,235)
+	var bounds=Rect2(-140,-214,290,235)
+	var strength=1.0/(1.0+d.alt/44.0)
+	draw_set_transform_matrix(Transform2D(Vector2(k*d.dir,0),Vector2(k*.55,-k*.15),anchor))
+	draw_texture_rect_region(charge_sheet,bounds,crop,Color(.04,.025,.08,.32*strength))
+	draw_set_transform(Vector2.ZERO)
+	glow(anchor,104*k,Color(.01,.008,.04,.90*strength),.19)
+	glow(anchor-Vector2(55*d.dir,4),142*k,Color(1,.34,.035,.48),.34)
+	if d.t>-.63 and d.t<.13:
+		for j in 22:
+			var f=fposmod(j*.361+clock*2.8,1)
+			var pt=foot+Vector2(-d.dir*(68+f*98),-85+sin(j*17+f*6)*17+f*32)*k
+			diamond(pt.x,pt.y,(1-f)*5,Color("ffb041") if j%3 else Color("ffe9a1"))
+	draw_set_transform(foot,0,Vector2(d.dir*k,k))
+	draw_texture_rect_region(charge_sheet,bounds,crop)
+	draw_set_transform(Vector2.ZERO)
+	for mark in [-.61,.69]:
+		var age=(d.t-mark)/.31
+		if age<=0 or age>=1:continue
+		for j in 17:
+			var side=-d.dir if mark<0 or j%2==1 else d.dir
+			var pt=origin+Vector2(side*(23+age*(22+j*3)),-sin(PI*age)*(6+j%7*3))
+			draw_rect(Rect2(pt,Vector2(6,4)),Color(.94,.76,.46,(1-age)*.8))
 
 func _ready():
-	if DisplayServer.get_name()!="headless":
+	load_charge()
+	if OS.get_cmdline_user_args().has("--v8") and DisplayServer.get_name()!="headless":
 		model=preload("res://candle.gd").new()
 		add_child(model)
 		field=preload("res://moonwell.gd").new()
 		add_child(field)
+	if not field:texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	runtime_skin.load_assets()
-	basic=[FIRE_BASE,runtime_skin.whale,preload("res://runtime_art/marten.png"),preload("res://runtime_art/deer.png"),runtime_skin.falcon,preload("res://runtime_art/turtle.png")]
+	basic=[candle_sprite() if not field else FIRE_BASE,runtime_skin.whale,preload("res://runtime_art/marten.png"),preload("res://runtime_art/deer.png"),runtime_skin.falcon,preload("res://runtime_art/turtle.png")]
+	if not field:build_expressions()
 	evolved=[FIRE_EVOLVED,preload("res://runtime_art/moon.png"),preload("res://runtime_art/tiger.png"),preload("res://runtime_art/stag.png"),preload("res://runtime_art/phoenix.png"),preload("res://runtime_art/mountain.png")]
 	start(randi()%99999)
 func pet(k):
 	return {k=k,lv=1,evo=false,trait_id=rng.randi_range(0,2),hp=1,cap=1}
 func start(value):
+	gallery=false
 	inspect_pet=false
 	dragging=false
 	kit=Skills.new()
@@ -79,6 +226,8 @@ func roll():
 	offers=[]
 	for i in 3: offers.append(pet(pick(pool)))
 func camp():
+	rt=null
+	charging=false
 	if v5:
 		for unit in party:unit.shield=0
 	result_feedback_left=0.0
@@ -90,7 +239,7 @@ func camp():
 		var boss=day==5 and i==0
 		foes.append({k=5-i,hp=440 if boss else 44+day*27,atk=31 if boss else 8+day*3,boss=boss})
 		foes.back().cap=foes.back().hp
-	note="训练 2 金   ·   3 级手动免费进化   ·   前排先攻先承伤"
+	note="训练 2 金   ·   3 级手动免费进化   ·   前排优先接敌"
 func owned(k):
 	for p in party:
 		if p.k==k: return p
@@ -101,6 +250,24 @@ func health(p):
 	return 65+p.lv*14+int(p.trait_id==1)*28+int(p.evo)*32+int(gifts.has(4))*36
 func act(a):
 	buttons.clear()
+	if a=="motions" and phase=="camp":
+		gallery=true
+		gallery_age=0
+		gallery_pause=false
+		return
+	if gallery:
+		match a:
+			"exitmotion":gallery=false
+			"baseform":gallery_bank=0
+			"evoform":gallery_bank=6
+			"pausemotion":gallery_pause=not gallery_pause
+			"slowmotion":gallery_slow=not gallery_slow
+			_:
+				if a.begins_with("clip"):
+					gallery_mode=int(a.right(1))
+					gallery_age=0
+					gallery_pause=false
+		return
 	var i=int(a.right(1))
 	if v5 and a.begins_with("skill"):
 		if phase!="camp":return
@@ -115,6 +282,7 @@ func act(a):
 	if panel:return
 	if a=="new": start(randi()%99999)
 	elif a=="same": start(run_seed)
+	elif a=="camera":moving_camera=not moving_camera
 	elif a=="speed": speed=3 if speed==1 else 1
 	elif a=="roll":
 		gold-=1
@@ -158,6 +326,9 @@ func act(a):
 			p.cap=health(p)
 			p.hp=p.cap
 		phase="fight"
+		if realtime and v5 and not field:
+			rt=Live.new(self)
+			note="自动接敌   ·   近战留位，远程在射程内停步"
 		cursor=0
 		delay=0
 	elif a.begins_with("gift"):
@@ -178,31 +349,38 @@ func hit(p,q,dmg):
 	fx.append([loc(p),loc(q),loss,Color(C[p.k])])
 	return loss
 func turn():
+	charging=false
+	chain_label=""
 	fx=[]
 	var all=party+foes
 	var p=all[cursor%all.size()]
 	cursor+=1
 	if p.hp<=0:return turn()
+	resolve_action(p,first(party) if p.has("boss") else first(foes))
+	finish_battle()
+
+func resolve_action(p,q,selected=-1):
+	fx=[]
+	chain_label=""
 	if p.has("boss"):
 		if p.get("skip",false):
 			p.skip=false
 			note="冻结  ·  敌人跳过本次行动"
 			return
-		var q=first(party)
 		var damage=max(1,p.atk-5*int(owned(5)!=null))
 		var absorbed=min(q.get("shield",0),damage)
 		if absorbed:q.shield-=absorbed
 		var loss=hit(p,q,damage-absorbed)
-		note="暗影冲击   ·   "+N[q.k]+" 受到 "+str(loss)+" 点伤害"
+		note=("暗影扑击   ·   " if rt!=null else "暗影冲击   ·   ")+N[q.k]+" 受到 "+str(loss)+" 点伤害"
 		if absorbed:note+="   ·   护盾吸收 "+str(absorbed)
 	else:
-		var q=first(foes)
 		var dmg=power(p)
 		var label=S[p.k]
 		var total=0
 		if p.trait_id==2: dmg+=rng.randi_range(0,10)
 		if v5 and p.k==0:
-			note=(E[0] if p.evo else N[0])+"   /   "+kit.cast(self,p,q,dmg)
+			note=(E[0] if p.evo else N[0])+"   /   "+kit.cast(self,p,q,dmg,selected)
+			charging=rt==null and not field and charge_sheet!=null and not p.evo and kit.history.back()==0
 		else:
 			var bonus=0
 			if p.k==1:q.wet=true
@@ -223,12 +401,14 @@ func turn():
 					if t!=q and t.hp>0:
 						total+=hit(p,t,14)
 						if not gifts.has(1): break
+			if label in ["潮湿 × 导电","碎冰 · 冻结","烈焰引爆"]:chain_label=label
 			var effective=bonus>0 and q.hp>dmg-bonus
 			total+=hit(p,q,dmg)
 			if v5 and effective:kit.spread(foes)
 			note=(E[p.k] if p.evo else N[p.k])+"   /   "+label+"     × "+str(fx.size())+"    实际扣血  "+str(total)
 			if v5 and bonus:note+="   引爆实扣 "+str(max(0,total-(dmg-bonus)))
 
+func finish_battle():
 	if not first(party):
 		phase="lose"
 		result_feedback_left=.48
@@ -250,7 +430,7 @@ func update_field():
 	field.environment_at(clock,day==5)
 	field.render_target_update_mode=SubViewport.UPDATE_DISABLED if inspect_pet or panel else SubViewport.UPDATE_ALWAYS
 	var unit=owned(0)
-	var t=BattlePresentation.elapsed(delay)
+	var t=animation_time()
 	field.root3.visible=unit!=null and not unit.evo and (phase=="camp" or unit.hp>0 or (presented_loss(loc(unit),t)>0 and t<BattlePresentation.IMPACT+.13))
 	if BattlePresentation.active(t) and not fx.is_empty():
 		var target=visual_anchor(fx[0][1])
@@ -274,12 +454,12 @@ func update_field():
 func update_pose():
 	if not model:return
 	var unit=owned(0)
-	var visible_pet=unit!=null and not unit.evo and (phase=="camp" or unit.hp>0 or presented_loss(loc(unit),BattlePresentation.elapsed(delay))>0)
+	var visible_pet=unit!=null and not unit.evo and (phase=="camp" or unit.hp>0 or presented_loss(loc(unit),animation_time())>0)
 	model.render_target_update_mode=SubViewport.UPDATE_ALWAYS if visible_pet else SubViewport.UPDATE_DISABLED
 	if not visible_pet:return
 	var strike=0.0
 	var hurt=0.0
-	var t=BattlePresentation.elapsed(delay)
+	var t=animation_time()
 	if inspect_pet:
 		var sample=clock-demo_start
 		if sample<.72:
@@ -294,15 +474,21 @@ func update_pose():
 	model.pose(clock,strike,hurt,spin if inspect_pet else -.48+.37*strike)
 
 func _process(dt):
+	if gallery:
+		if not gallery_pause:gallery_age+=dt*(.5 if gallery_slow else 1)
+		queue_redraw()
+		return
 	clock+=dt
 	flash=max(0,flash-dt)
 	evolution_feedback_left=maxf(0.0,evolution_feedback_left-dt)
 	delay-=dt*speed
-	if result_feedback_left>0.0 and (fx.is_empty() or not BattlePresentation.active(BattlePresentation.elapsed(delay))):
+	if result_feedback_left>0.0 and not finishing_hit() and (fx.is_empty() or not BattlePresentation.active(animation_time())):
 		result_feedback_left=maxf(0.0,result_feedback_left-dt)
-	if phase=="fight" and delay<=0:
+	if rt!=null:
+		if phase=="fight" or finishing_hit():rt.advance(self,dt*speed)
+	elif phase=="fight" and delay<=0:
 		turn()
-		delay=0.58
+		delay=CHARGE_INTERVAL if charging else BattlePresentation.TURN_INTERVAL
 	if field:
 		update_field()
 		if not inspect_pet:model.render_target_update_mode=SubViewport.UPDATE_DISABLED
@@ -367,12 +553,21 @@ func btn(x,y,w,label,key,active=true,bright=false):
 	draw_string(font,Vector2(x,y+26),label,HORIZONTAL_ALIGNMENT_CENTER,w,16 if w<100 else 17,ink if bright and active else pale if active else dim)
 
 func _input(e):
+	if gallery:
+		if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:act("exitmotion")
+		if e is InputEventMouseButton and e.pressed and e.button_index==1:
+			for b in buttons:
+				if b[0].has_point(e.position):
+					act(b[1])
+					break
+		return
 	if inspect_pet:
 		if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
 			inspect_pet=false
 			dragging=false
 		elif e is InputEventMouseMotion and dragging:
 			spin-=e.relative.x*.012
+			if absf(e.relative.x)>1:facing=signf(e.relative.x)
 		elif e is InputEventMouseButton and e.button_index==1:
 			dragging=false
 			if e.pressed:
@@ -380,8 +575,8 @@ func _input(e):
 					if b[0].has_point(e.position):
 						match b[1]:
 							"back":inspect_pet=false
-							"left":spin+=.5
-							"right":spin-=.5
+							"left":spin+=.5;facing=-1.0
+							"right":spin-=.5;facing=1.0
 							"attack","hurt":
 								demo_start=clock
 								demo_hit=b[1]=="hurt"
@@ -410,7 +605,16 @@ func _input(e):
 				return
 # 映射只服务绘制，不改 loc、战斗事件的坐标键或队伍顺序。
 func visual_anchor(logical: Vector2) -> Vector2:
+	return stage_point(base_anchor(logical))
+
+func base_anchor(logical: Vector2) -> Vector2:
 	# 前后排在战斗时随台面展开。事件坐标键、前排和出手次序保持不变。
+	if not field:
+		if logical.x>=805.0:
+			var slot=roundi((logical.x-805)/144)
+			return Vector2([710,966,350][slot] if foes.size()>1 or slot!=0 else 812,76+field_height()*(.36 if slot==0 else .34))
+		var slot=roundi((505-logical.x)/131)
+		return Vector2([523,279,770,1002][slot] if party.size()>1 or slot!=0 else 468,76+field_height()*(.755 if slot==0 else .79))
 	if logical.x>=805.0:
 		var i=roundi((logical.x-805.0)/144.0)
 		if i in [0,1,2]:
@@ -428,6 +632,20 @@ func presented_loss(position: Vector2, progress: float) -> int:
 		if f[1]==position:loss+=int(f[2])
 	return loss
 
+func sprite_extent(p,art):
+	var enemy=p.has("boss")
+	var big=p.get("evo",false) or p.get("boss",false)
+	var floating=not enemy and (p.k==1 or (p.k==4 and big))
+	var limit=Vector2(150,113) if big else Vector2(124,94)
+	if floating:limit.y=84
+	elif not enemy and big:limit.y=102
+	if enemy:limit=Vector2(185,121) if big else Vector2(124,86)
+	if phase!="camp":limit*=1.14
+	if not field:
+		limit*=1.14 if phase=="camp" else (1.29 if (enemy or party.size()>2) else 1.39)
+		if enemy and big:limit=Vector2(232,146) if phase!="camp" else Vector2(176,111)
+	return stage_zoom()*art.get_size()*minf(limit.x/art.get_width(),limit.y/art.get_height())
+
 func beast(p):
 	var logical: Vector2=loc(p)
 	var pos := visual_anchor(logical)
@@ -435,9 +653,12 @@ func beast(p):
 	var big=p.get("evo",false) or p.get("boss",false)
 	var c=Color(C[p.k]) if not enemy else Color("bd78bd")
 
-	var progress := BattlePresentation.elapsed(delay)
+	var progress := animation_time()
 	var received := presented_loss(logical,progress)
 	if p.hp<=0 and (received==0 or progress>BattlePresentation.IMPACT+.13):return
+	if charging and not fx.is_empty() and logical==fx[0][0] and charge_seconds()<RECOVER:
+		draw_charge(pos,visual_anchor(fx[0][1]))
+		return
 	var nudge := Vector2.ZERO
 	var hit_whiten := BattlePresentation.tint(progress) if received>0 else 0.0
 	if BattlePresentation.active(progress):
@@ -447,47 +668,58 @@ func beast(p):
 				nudge+=BattlePresentation.approach(pos,visual_anchor(f[1]),progress)
 				attacked=true
 			if f[1]==logical:
-				nudge+=BattlePresentation.recoil(visual_anchor(f[0]),pos,progress)
+				if charging:
+					var dt=charge_seconds()-CONTACT
+					nudge+=visual_anchor(f[0]).direction_to(pos)*26*smoothstep(.055,.16,dt)*(1.0-smoothstep(.16,.42,dt))
+				else:nudge+=BattlePresentation.recoil(visual_anchor(f[0]),pos,progress)
 	if field and not enemy and p.k==0 and not big:
 		return
-	var art=art_for(p)
+	var art=art_for(p) if enemy or big else face_frame(p.k)
 	var floating=not enemy and (p.k==1 or (p.k==4 and big))
 	var beat=clock*(2.5 if big else 3.3)+pos.x
 	var ground=pos+nudge
 	var altitude=(11.0+sin(beat)*3 if floating else 0.0)+nudge.length()*.26
-	var foot=ground-Vector2(0,altitude)
-	var limit=Vector2(150,113) if big else Vector2(124,94)
-	if floating:limit.y=84
-	elif not enemy and big:limit.y=102
-	if enemy:limit=Vector2(185,121) if big else Vector2(124,86)
-	if phase!="camp":limit*=1.14
-	var size=art.get_size()*minf(limit.x/art.get_width(),limit.y/art.get_height())
+	var size=sprite_extent(p,art)
+	var heel=0.0
+	if not field:
+		if enemy and not big:heel=.013*size.x
+		elif not enemy and not big and p.k==2:heel=.075*size.x
+	var foot=ground-Vector2(0,altitude-heel)
 	if not enemy and p.k==0 and big and evolution_feedback_left>0:
 		var t=1.0-evolution_feedback_left/EVOLUTION_FEEDBACK_SECONDS
-		if t<.34:art=FIRE_BASE
+		if t<.34:art=basic[0]
 		size=art.get_size()*(lerpf(84,32,smoothstep(0,.34,t)) if t<.34 else lerpf(32,size.y,smoothstep(.34,.83,t)))/art.get_height()
 		glow(ground-Vector2(0,44),105,Color(gold_c,sin(t*PI)))
 		for j in 12:
 			var angle=TAU*j/12+t
 			diamond(ground.x+cos(angle)*78,ground.y-95*t+sin(angle)*35,4*sin(t*PI),gold_c)
 	# 投影沿石面延伸，足底暗部随离地距离衰减。
+	var facing_x=1.0
+	if not field and not enemy and not foes.is_empty():
+		var focus=first(foes)
+		if focus==null:focus=foes.front()
+		if pos.x>visual_anchor(loc(focus)).x+54:facing_x=-1.0
 	var bounds=Rect2(Vector2(-size.x*.5,-size.y),size)
-	draw_set_transform_matrix(Transform2D(Vector2(1,0),Vector2(.61,-.16),ground+Vector2(-altitude*.61,altitude*.16)))
+	draw_set_transform_matrix(Transform2D(Vector2(facing_x,0),Vector2(.61,-.16),ground+Vector2(-altitude*.61,altitude*.16)))
 	draw_texture_rect(art,bounds,false,Color(.02,.04,.1,.38))
 	draw_set_transform(Vector2.ZERO)
 	glow(ground,size.x*.64,Color(.01,.025,.07,.96-altitude*.02),.23)
 	glow(ground-Vector2(0,5),size.x*.73,Color(c,.23),.32)
+	if not field:
+		glow(ground,size.x*.43,Color(.018,.012,.05,.68/(1+altitude/15)),.125)
+		if not enemy and p.k==0:
+			glow(ground-Vector2(size.x*.36*facing_x,3),size.x*.76,Color(1,.36,.07,.37+.06*sin(clock*10)),.34)
 	var light=1.0+1.65*hit_whiten
 	var top=Color(1.08*light,1.07*light,1.13*light)
 	var low=Color(.82*light,.88*light,.96*light)
 	var tilt=sin(beat)*.035 if floating else -nudge.x*.0018
-	draw_set_transform(foot,tilt,Vector2(1,1+sin(beat)*.015))
+	draw_set_transform(foot,tilt,Vector2(facing_x,1+sin(beat)*.015))
 	var ul=bounds.position
 	var br=bounds.end
 	draw_polygon(PackedVector2Array([ul,Vector2(br.x,ul.y),br,Vector2(ul.x,0)]),PackedColorArray([top,top,low,low]),PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]),art)
 	draw_set_transform(Vector2.ZERO)
 	var fire=not enemy and p.k in [0,4]
-	var source=foot+Vector2(-size.x*.39,-size.y*.55)
+	var source=foot+Vector2(-size.x*.39*facing_x,-size.y*.55)
 	if fire:glow(source,31+sin(beat)*4,Color(1,.42,.05,.39))
 	for j in (8 if big else 4):
 		var f=fposmod(clock*(.6 if fire else .38)+j*.277,1)
@@ -499,13 +731,24 @@ func beast(p):
 func beast_hud(p):
 	var logical: Vector2=loc(p)
 	var pos := visual_anchor(logical)
-	var progress := BattlePresentation.elapsed(delay)
+	var progress := animation_time()
 	var received := presented_loss(logical,progress)
 	if p.hp<=0 and (received==0 or progress>BattlePresentation.IMPACT+.13):return
 	var enemy=p.has("boss")
 	var x=pos.x-51
 	var shown := BattlePresentation.shown_hp(int(p.hp),received,progress)
 	var bar := clampf(shown/float(p.cap),0.0,1.0)
+	if not field:
+		var y=roundf(pos.y+14)
+		box(x-2,y+7,106,21,Color("0a1422ca"))
+		var caption=("夜魇王" if p.get("boss",false) else "影兽" if enemy else E[p.k] if p.evo else N[p.k])+" "+str(roundi(shown))
+		draw_string(font,Vector2(x+1,y+25),caption,HORIZONTAL_ALIGNMENT_CENTER,102,15,Color("091221"))
+		draw_string(font,Vector2(x,y+24),caption,HORIZONTAL_ALIGNMENT_CENTER,102,15,pale)
+		box(x+2,y-2,98,11,Color("10121f"))
+		box(x+4,y,94,7,Color("482d40"))
+		box(x+4,y,roundf(94*bar),7,Color("ff455d") if enemy else Color("40e7a3"))
+		box(x+4,y,roundf(94*bar),2,Color("ff9e99") if enemy else Color("abffda"))
+		return
 	frame(x-4,pos.y+8,110,31,Color("112130ed"),Color("704353") if enemy else Color("50776e"),4)
 	box(x,pos.y+11,102.0*bar,6,Color("ff827d") if enemy else Color("7de6be"))
 	var after := clampf(float(p.hp)/float(p.cap),0.0,1.0)
@@ -520,8 +763,25 @@ func arc_position(a,b,u,electric):
 	var jitter=sin(u*49.0+clock*28.0)*15 if electric else 0.0
 	return a.lerp(b,u)+bend*(32+jitter)-Vector2(0,20*sin(PI*u))
 
+func draw_chain():
+	if chain_label.is_empty() or fx.is_empty():return
+	var t=animation_time()
+	if t<BattlePresentation.IMPACT or t>.56:return
+	var point=visual_anchor(fx.back()[1])
+	var fade=1.0-smoothstep(.39,.56,t)
+	var tone=fx_color(fx.back())
+	for j in 9:
+		var u=float(j)/9
+		var at=point+Vector2.from_angle(u*TAU+clock)*Vector2(111,39)
+		diamond(at.x,at.y,4*fade,Color(tone,fade))
+	var x=clampf(point.x-205,8,1092)
+	var y=point.y-108
+	box(x,y,169,32,Color(ink,.93*fade))
+	box(x,y,4,32,Color(tone,fade))
+	draw_string(font,Vector2(x,y+23),chain_label,HORIZONTAL_ALIGNMENT_CENTER,169,18,Color(tone,fade))
+
 func draw_battle_feedback() -> void:
-	var elapsed=BattlePresentation.elapsed(delay)
+	var elapsed=animation_time()
 	if not BattlePresentation.active(elapsed):return
 	for f in fx:
 		var a=visual_anchor(f[0])-Vector2(0,49)
@@ -529,7 +789,9 @@ func draw_battle_feedback() -> void:
 		var b=end-Vector2(0,48)
 		var tone=fx_color(f)
 		var travel=smoothstep(.013,BattlePresentation.IMPACT,elapsed)
-		if elapsed<BattlePresentation.IMPACT+.08:
+		if charging:
+			b=end+Vector2(-68 if a.x<end.x else 68,-42)*stage_zoom()
+		if not charging and elapsed<BattlePresentation.IMPACT+.08:
 			var alpha=1.0-smoothstep(BattlePresentation.IMPACT,BattlePresentation.IMPACT+.08,elapsed)
 			var electric=tone==Color(C[2])
 			var head=arc_position(a,b,travel,electric)
@@ -542,6 +804,7 @@ func draw_battle_feedback() -> void:
 					draw_line(last,point,Color(tone,alpha*u),8*u,true)
 					draw_line(last,point,Color(Color.WHITE,alpha*u),3*u,true)
 				last=point
+			glow(head+Vector2(0,51),99,Color(tone,.51*alpha),.28)
 			glow(head,38,Color(tone,alpha))
 			draw_circle(head,6,Color(Color.WHITE,alpha))
 		if elapsed<BattlePresentation.IMPACT:continue
@@ -558,10 +821,15 @@ func draw_battle_feedback() -> void:
 			draw_circle(tip,2.2*fade,Color("fff6cf",fade))
 		HitFeedback.draw_damage_badge(self,font,b+Vector2(0,-17),int(f[2]),BattlePresentation.END-elapsed)
 
+func finishing_hit() -> bool:
+	if rt!=null:return rt.ending>=0 and rt.tick-rt.ending<16
+	return not fx.is_empty() and BattlePresentation.active(animation_time())
+
 func draw_result_feedback() -> void:
+	if finishing_hit():return
 	if result_feedback_left<=0.0:return
-	# 末击演出先完成；阶段和祝福操作已可用，不受横幅影响。
-	if not fx.is_empty() and BattlePresentation.active(BattlePresentation.elapsed(delay)):return
+	# 末击演出结束再显示奖励按钮，内部结算时点不变。
+	if not fx.is_empty() and BattlePresentation.active(animation_time()):return
 	var opacity := clampf(result_feedback_left/.16,0.0,1.0)
 	var tone := Color("eba6a5") if phase=="lose" else gold_c
 	var w := 244.0
@@ -575,12 +843,174 @@ func draw_evolution_feedback() -> void:
 	txt(44,113,"烛尾兽  →  烬冠龙    进化完成",18,gold_c)
 	draw_rect(EVOLUTION_DISMISS_RECT,Color("305263"))
 	txt(338,113,"Esc ×",14)
+func live_point(a):
+	return stage_point(rt.position(a))
+
+func draw_live_unit(a):
+	var p=a.pet
+	var at=live_point(a)
+	var clip=motion.sample(a,rt.tick)
+	var down=clampf((rt.tick-a.down)/16.0,0,1) if a.down>=0 else 0.0
+	if down>=1:return
+	var age=rt.tick-a.cast
+	var active=clip.mode==2
+	var attack=0.0
+	var approach=Vector2.ZERO
+	var forward=1 if not a.enemy else -1
+	var bounce=0.0
+	var hurt=1.0-smoothstep(0,7,rt.tick-a.hit_at)
+	var scale_factor=stage_zoom()*(.86+.14*clampf((at.y-200)/240.0,0,1))
+	var img=art_for(p) if a.enemy or p.evo else face_frame(p.k)
+	var flying=not a.enemy and (p.k==1 or p.k==4)
+	var size_limit=Vector2(150,106) if p.get("boss",false) or p.get("evo",false) else Vector2(139,91)
+	var size=img.get_size()*minf(size_limit.x/img.get_width(),size_limit.y/img.get_height())*scale_factor
+	var turn=a.facing*forward
+	if active and a.target>=0:
+		var goal=live_point(rt.units[a.target])
+		var wind=a.contact-a.cast
+		var u=age/float(wind)
+		var back=smoothstep(wind+1,wind+8,age)
+		attack=smoothstep(.35,1.0,u)*(1-back)
+		var extent=clampf((at.distance_to(goal)-100)*.65,9,50) if a.reach==1 else 9.0
+		approach=at.direction_to(goal)*(attack*extent-sin(PI*minf(1.0,u))*7)
+		if a.reach==1:bounce+=sin(PI*attack)*(10 if a.enemy else [9,0,19,0,0,2][p.k])
+		if a.reach>1 and u<=1:
+			var tone=Color(C[p.k])
+			var src=at+Vector2(a.facing*size.x*.32,-size.y*.56)
+			var dst=goal-Vector2(0,37)
+			var head=src
+			for j in range(1,14):
+				var f=j*u/13
+				var point=src.lerp(dst,f)-Vector2(0,sin(PI*f)*52)
+				draw_line(head,point,Color(tone,j*.067),j*.53,true)
+				head=point
+			glow(head,30,Color(tone,.96))
+			draw_circle(head,5,Color.WHITE)
+			if p.k==1:draw_arc(head,10,0,TAU,18,Color("afffff"),2)
+	var ground=at+approach-Vector2(a.facing*hurt*9,0)
+	var lift=bounce+((13+sin(clock*4+a.id)*4)*(1-smoothstep(0,.6,down)) if flying else 0)
+	var center=ground-Vector2(0,lift)
+	var tone=Color("ce88ed") if a.enemy else Color(C[p.k])
+	var alpha=1.0-smoothstep(.68,1,down)
+	glow(ground,size.x*.59,Color(.018,.009,.04,.93*alpha/(1+lift*.024)),.23)
+	if not a.enemy and p.k==0:
+		glow(ground-Vector2(a.facing*41,4),87,Color(1,.4,.1,.33*alpha),.37)
+	if active and a.skill in [0,1] and not p.evo and charge_sheet:
+		var k=size.x/189
+		var frame_index=clampi(roundi(19*age/15.0),0,19) if age<=15 else mini(35,19+2*(age-15))
+		draw_set_transform(center,0,Vector2(k*a.facing,k))
+		draw_texture_rect_region(charge_sheet,Rect2(-140,-214,290,235),Rect2((frame_index%6)*290,floori(frame_index/6.0)*235,290,235))
+		draw_set_transform(Vector2.ZERO)
+		for j in 10:
+			var f=fposmod(clock*2+j*.37,1)
+			diamond(center.x-a.facing*(47+55*f),center.y-45+sin(j*8+f)*12,3.6*(1-f),gold_c)
+	elif clip.mode>=0:
+		var id=(13 if p.boss else 12) if a.enemy else p.k+(6 if p.evo else 0)
+		var shade=Color(1+hurt,1+hurt,1+hurt,alpha)
+		if a.frozen>rt.tick and a.down<0:shade=Color("86ddff")
+		draw_clip(id,clip.mode,float(clip.index)/motion.COUNT[clip.mode],center,maxf(size.x/160.0,size.y/117.0),a.facing,shade)
+	else:
+		var heel=size.x*.074 if not a.enemy and p.k==2 and not p.evo else 1.0
+		var tilt=-a.facing*hurt*.14
+		draw_set_transform(center+Vector2(0,heel),tilt,Vector2(turn,1+.023*sin(clock*4+a.id)))
+		var shade=Color(1+hurt,1+hurt,1+hurt,alpha)
+		if a.frozen>rt.tick:shade=Color("86ddff")
+		draw_texture_rect(img,Rect2(-size.x/2,-size.y,size.x,size.y),false,shade)
+		draw_set_transform(Vector2.ZERO)
+	if a.down>=0:
+		var f=smoothstep(.36,1,down)
+		if f>0:
+			for j in 8:
+				var tip=ground+Vector2((j-3.5)*(6+f*10),-8-f*(28+24*sin(j*7)))
+				if flying and p.k==1:draw_arc(tip,2+4*f,0,TAU,12,Color(tone,1-f),1.5)
+				else:diamond(tip.x,tip.y,4*(1-f),tone)
+		return
+	var hp=clampf(float(p.hp)/p.cap,0,1)
+	var bar_y=at.y-size.y-15 if a.enemy else at.y+5
+	box(at.x-40,bar_y,80,9,ink)
+	box(at.x-38,bar_y+2,76*hp,5,Color("f2607a") if a.enemy else Color("55e3ac"))
+	if a.due>=0:
+		box(at.x-38,bar_y+8,76*clampf(float(age)/(a.contact-a.cast),0,1),2,gold_c)
+	if a.frozen>rt.tick or p.get("wet",false) or p.get("burn",false):
+		diamond(at.x+46,bar_y+4,4,Color("7feeff") if a.frozen>rt.tick or p.get("wet",false) else Color("ff8241"))
+
+func draw_live():
+	var ordered=rt.units.duplicate()
+	ordered.sort_custom(func(a,b):return rt.position(a).y<rt.position(b).y)
+	for a in ordered:draw_live_unit(a)
+	for hit in rt.impacts:
+		var t=clampf(float(rt.tick-hit.time)/15,0,1)
+		var point=stage_point(hit.at)-Vector2(0,36)
+		var tint=hit.tone
+		glow(point,76,Color(tint,.8*(1-t)))
+		for j in 13:
+			var direction=Vector2.from_angle(j*TAU/13)
+			var tip=point+direction*(9+sqrt(t)*(45+15*sin(j*4)))
+			draw_line(tip-direction*13*(1-t),tip,Color(tint,1-t),3*(1-t))
+		var left=clampf(point.x-38+(hit.time%3-1)*21,0,1190)
+		var top=maxf(79,point.y-105-t*20)
+		box(left,top,72,28,Color(ink,.91*(1-t*t)))
+		draw_string(font,Vector2(left,top+21),"-"+str(hit.loss),HORIZONTAL_ALIGNMENT_CENTER,72,20,Color(gold_c,1-t*t))
+		if hit.label!="":
+			var x=clampf(left+73,5,1095)
+			box(x,top,169,28,Color(ink,.9*(1-t*t)))
+			draw_string(font,Vector2(x,top+20),hit.label,HORIZONTAL_ALIGNMENT_CENTER,169,16,Color(tint,1-t*t))
+
+func live_status(a):
+	if a.pet.hp<=0:return "倒下"
+	if a.frozen>rt.tick:return "冻结"
+	if a.due>=0 or (a.cast>=0 and rt.tick<a.last_end):return a.skill_name
+	if a.cell!=a.dest:return "接敌"
+	return "待机"
+
+func draw_clip(id,mode,t,where,k,dir,tint):
+	draw_set_transform(where.round(),0,Vector2(k*dir,k))
+	draw_texture_rect_region(motion.sheet(id),Rect2(-128,-151,256,192),motion.region(mode,t),tint)
+	draw_set_transform(Vector2.ZERO)
+
+func draw_gallery():
+	box(0,0,1280,720,ink)
+	if runtime_skin.arena:draw_texture_rect(runtime_skin.arena,Rect2(0,76,1280,554),false)
+	box(0,76,1280,554,Color("0d1928a8"))
+	frame(-8,-8,1296,84,Color("1e3042"),Color("aa875a"))
+	diamond(47,37,12,gold_c)
+	txt(78,47,"幻灵动作图鉴",27,gold_c)
+	btn(808,18,120,"基础形态","baseform",true,gallery_bank==0)
+	btn(938,18,120,"进化形态","evoform",true,gallery_bank==6)
+	btn(1110,18,138,"返回营地","exitmotion")
+	var loop_time=[.8,.46,1.1,1.45][gallery_mode]
+	var u=fposmod(gallery_age,loop_time)/loop_time
+	var t=minf(1,u*[1,1,1.25,1.52][gallery_mode])
+	for k in 6:
+		var x=220+k%3*420
+		var y=271+floori(k/3.0)*265
+		var lift=17 if k in [1,4] else 0
+		var fade=1.0-smoothstep(.77,1,u) if gallery_mode==3 else 1.0
+		if gallery_mode==3:lift*=1-smoothstep(0,.6,t)
+		glow(Vector2(x,y),113,Color(.01,.01,.03,.98*fade),.18)
+		draw_clip(k+gallery_bank,gallery_mode,t,Vector2(x,y-lift),1.32,1,Color(1,1,1,fade))
+		frame(x-86,y+28,172,36,Color("152435"),Color("74624c"))
+		diamond(x-67,y+46,5,Color(C[k]))
+		draw_string(font,Vector2(x-64,y+53),N[k] if gallery_bank==0 else E[k],HORIZONTAL_ALIGNMENT_CENTER,128,19,pale)
+	frame(-8,630,1296,100,Color("192b3e"),Color("ac895d"))
+	for i in 4:btn(40+176*i,655,157,["移动","奔跑","攻击","死亡"][i],"clip"+str(i),true,i==gallery_mode)
+	btn(938,655,142,"慢放  ×0.5","slowmotion",true,gallery_slow)
+	btn(1095,655,145,"播放" if gallery_pause else "暂停","pausemotion")
+
 func _draw():
 	buttons.clear()
+	if gallery:
+		draw_gallery()
+		return
 	if field:
 		draw_texture_rect(field.get_texture(),Rect2(0,76,1280,field_height()),false)
 		draw_weather()
-	elif not runtime_skin.draw_arena(self):ArenaStage.scene(self,clock)
+	elif runtime_skin.arena:
+		var tex_size=runtime_skin.arena.get_size()
+		var crop=tex_size/stage_zoom()
+		draw_texture_rect_region(runtime_skin.arena,Rect2(0,76,1280,field_height()),Rect2((tex_size-crop)*.5,crop),Color("ffd0cf") if day==5 else Color.WHITE)
+		draw_weather()
+	else:ArenaStage.scene(self,clock)
 	for j in 36:
 		var xy=Vector2(fposmod(j*313+clock*6,1280),70+field_height()-fposmod(clock*13+j*97,field_height()-12))
 		draw_circle(xy,1.45,Color(gold_c,.38+.33*sin(clock*2+j)))
@@ -598,7 +1028,9 @@ func _draw():
 		diamond(x,38,20 if i+1==day else 16,gold_c if i<day else Color("637688"))
 		diamond(x,38,17 if i+1==day else 15,Color("263449") if i+1!=day else gold_c)
 		txt(x-5,44,str(i+1),16,ink if i+1==day else pale)
-	txt(852,45,"种子  "+str(run_seed),16,dim)
+	if phase=="fight" and not field:
+		btn(818,19,164,"镜头  ·  自动" if moving_camera else "镜头  ·  固定","camera")
+	else:txt(852,45,"种子  "+str(run_seed),16,dim)
 	txt(1045,47,"金币   "+str(gold),22,gold_c)
 	btn(1172,19,82,str(speed)+" 倍速","speed")
 	for p in party:
@@ -606,18 +1038,27 @@ func _draw():
 			p.hp=health(p)
 			p.cap=p.hp
 	# 先绘远排，最后统一绘制 HUD，不让前排形体盖住后排血条。
-	var units=party+foes
-	units.sort_custom(func(a,b):return visual_anchor(loc(a)).y<visual_anchor(loc(b)).y)
-	for p in units:beast(p)
-	draw_battle_feedback()
-	for p in units:beast_hud(p)
+	if rt!=null:draw_live()
+	else:
+		var units=party+foes
+		units.sort_custom(func(a,b):return visual_anchor(loc(a)).y<visual_anchor(loc(b)).y)
+		var striker=null
+		for p in units:
+			if charging and not fx.is_empty() and loc(p)==fx[0][0]:striker=p
+			else:beast(p)
+		if striker!=null:beast(striker)
+		draw_battle_feedback()
+		draw_chain()
+		for p in units:
+			if p!=striker or charge_seconds()>.99 or charge_seconds()<.25:beast_hud(p)
 	draw_result_feedback()
 	# 面板从舞台分层；文案、操作与碰撞区留在原来的位置。
 	var edge=76+field_height()
 	box(0,edge,1280,720-edge,Color("0d1422"))
 	frame(-8,edge,1296,41,Color("293445"),Color("96784c"))
 	diamond(18,edge+20,5,gold_c)
-	txt(32,edge+29,note,18,gold_c)
+	if rt!=null:txt(32,edge+29,note,17,gold_c)
+	else:txt(32,edge+29,"烛尾兽   /   火焰冲撞" if charging and charge_seconds()<CONTACT else "出招中" if finishing_hit() and animation_time()<BattlePresentation.IMPACT else note,18,gold_c)
 	for i in gifts.size():txt(915+i*85,edge+29,"◆ "+G[gifts[i]],16,gold_c)
 	if phase=="camp":
 		frame(21,463,472,245,Color("203344"),Color("586474"))
@@ -659,7 +1100,7 @@ func _draw():
 			btn(x+6,644,62,"前排" if i==0 else "调前排","front"+str(i),i>0)
 			btn(x+73,644,97,"已进化" if p.evo else "进化" if p.lv==3 else "训练 2 金","train"+str(i),not p.evo and (p.lv==3 or gold>=2),p.lv==3 and not p.evo)
 	else:
-		if phase=="fight":
+		if phase=="fight" or finishing_hit():
 			draw_party_strip()
 		else:
 			txt(45,622,{"reward":"胜利   /   选择一份祝福，次日获得 6 金","win":"远征成功   /   夜魇王已倒下","lose":"队伍倒下了   /   调整阵容再试一次"}[phase],24)
@@ -674,10 +1115,12 @@ func _draw():
 	draw_evolution_feedback()
 	if panel:draw_skills()
 	elif inspect_pet:draw_closeup()
-	elif model and phase=="camp" and owned(0) and not owned(0).evo:
+	elif phase=="camp" and owned(0) and not owned(0).evo:
 		var anchor=visual_anchor(loc(owned(0)))
 		buttons.append([Rect2(anchor.x-76,anchor.y-104,152,108),"inspect"])
-		btn(1055,86,191,"烛尾兽   /   3D","inspect")
+		btn(1055,86,191,"烛尾兽   /   3D" if model else "烛尾兽   /   Lv."+str(owned(0).lv),"inspect")
+
+	if phase=="camp" and not panel and not inspect_pet:btn(24,86,148,"动作图鉴","motions")
 
 func draw_closeup():
 	buttons.clear()
@@ -694,6 +1137,19 @@ func draw_closeup():
 		draw_arc(Vector2.ZERO,r,0,TAU,96,Color("baa67594"),2,true)
 	draw_set_transform(Vector2.ZERO)
 	glow(point,241,Color("050914ec"),.26)
+	if not model:
+		var pulse=sin(PI*clampf((clock-demo_start)/.56,0,1))
+		var offset=Vector2(-42*pulse,0) if demo_hit else Vector2(92*pulse,-48*pulse)
+		var origin=point+Vector2(facing*offset.x,offset.y)
+		glow(origin+Vector2(-facing*220,-213),85+sin(clock*9)*9,Color("ff862865"))
+		draw_set_transform(origin.round(),0,Vector2(facing,1))
+		draw_texture_rect(face_frame(0),Rect2(-236,-373,473,373),false,Color.WHITE*(1.0+pulse if demo_hit else 1.0))
+		draw_set_transform(Vector2.ZERO)
+		btn(215,328,72,"<","left")
+		btn(993,328,72,">","right")
+		btn(450,600,178,"攻击","attack",true,true)
+		btn(652,600,178,"受击","hurt")
+		return
 	var view=Rect2(288,80,704,528)
 	for leg in model.limbs:
 		var pad=leg[0].to_global(Vector3(.045,-.9,0))
@@ -727,12 +1183,12 @@ func draw_skills():
 			frame(190,y,900,97,Color("284257"),Color("52657b"))
 			box(190,y,5,97,Color(["ff916b","6bd9c9","f6c980"][id-2]))
 			txt(216,y+39,Skills.NAMES[id],24)
-			txt(216,y+73,Skills.DESC[id],18,dim)
+			txt(216,y+73,Skills.DESC[id].replace("首敌","目标"),18,dim)
 			btn(920,y+29,135,"领悟","skillpick"+str(id),true,true)
-		txt(192,593,"主动技能释放后，接下来 3 次自身行动进入冷却。追焰需要队友或自己先点燃目标。",17,gold_c)
+		txt(192,593,"主动技能命中后冷却 3 秒。追焰需要队友或自己先点燃目标。",17,gold_c)
 		return
-	txt(190,178,"优先级    "+("焚烧领域（满 2 能量）   →   " if p.evo else "")+"主动一   →   "+("主动二   →   " if p.evo else "")+"普攻    /    冷却 3 次自身行动",17,dim)
-	txt(190,219,"普攻   "+("吐息  ·  额外攻击第二目标" if p.evo else "火花  ·  点燃首敌"),17)
+	txt(190,178,"优先级    "+("焚烧领域（满 2 能量）   →   " if p.evo else "")+"主动一   →   "+("主动二   →   " if p.evo else "")+"普攻    /    冷却 3 秒",17,dim)
+	txt(190,219,"普攻   "+("吐息  ·  额外攻击第二目标" if p.evo else "火焰撕咬  ·  近战点燃"),17)
 	txt(604,219,"被动   "+("传焰  ·  引爆后点燃第二存活敌人" if kit.passive else "余温  ·  首次点燃获得 6 护盾"),17)
 	if p.evo:btn(979,193,110,"切换被动","skillpass")
 	for j in kit.learned.size():
@@ -741,7 +1197,7 @@ func draw_skills():
 		var on=id in kit.slots
 		frame(190,y,900,62,Color("294553") if on else Color("1c303e"),gold_c if on else Color("46576c"))
 		txt(211,y+38,Skills.NAMES[id],20,gold_c if on else pale)
-		txt(363,y+38,Skills.DESC[id],17,dim)
+		txt(363,y+38,Skills.DESC[id].replace("首敌","目标"),17,dim)
 		for index in kit.slots.size():
 			var active=kit.slots[index]==id
 			var valid=not active and (on or id>=2 or not p.evo or kit.slots[1-index]>=2)
@@ -756,21 +1212,24 @@ func draw_party_strip():
 		var p=party[i]
 		var x=(1280-w*party.size())*.5+i*w
 		var tint=Color(C[p.k])
-		var acting=not fx.is_empty() and fx[0][0]==loc(p)
+		var acting=rt.units[i].due>=0 if rt!=null else not fx.is_empty() and fx[0][0]==loc(p)
 		frame(x+4,593,w-8,108,Color("23384a").lerp(tint,.19 if acting else .07),gold_c if acting else Color(tint,.5))
 		portrait(p,x+11,605,76,70)
 		txt(x+97,630,E[p.k] if p.evo else N[p.k],21)
-		txt(x+221,628,S[p.k],16,tint)
-		var progress=BattlePresentation.elapsed(delay)
-		var current=BattlePresentation.shown_hp(p.hp,presented_loss(loc(p),progress),progress)
+		txt(x+203,628,live_status(rt.units[i]) if rt!=null else S[p.k],15,tint)
+		var progress=animation_time()
+		var current=p.hp if rt!=null else BattlePresentation.shown_hp(p.hp,presented_loss(loc(p),progress),progress)
 		txt(x+97,663,str(roundi(current))+" / "+str(p.cap),16,dim)
-		if v5 and p.k==0 and p.evo:txt(x+187,662,"能量 "+str(kit.energy)+"/2",13,gold_c)
-		if v5 and p.shield:txt(x+249,662,"盾 "+str(p.shield),13,Color("87dcff"))
+		if v5 and p.k==0 and p.evo:txt(x+181,662,"能量 "+str(kit.energy)+"/2",13,gold_c)
+		elif rt!=null and p.k==0 and p.hp>0:
+			var remaining=kit.cooldown.get(kit.slots[0],0)
+			txt(x+180,662,"%.1f 秒" % (remaining/30.0) if remaining>0 else "就绪",13,gold_c)
+		if v5 and p.shield and not (charging and charge_seconds()<CONTACT):txt(x+249,662,"盾 "+str(p.shield),13,Color("87dcff"))
 		box(x+18,680,w-36,6,Color("101823"))
 		var ratio=clampf(current/maxf(1.0,float(p.cap)),0.0,1.0)
 		box(x+18,680,(w-36)*ratio,6,tint)
 	if party.size()<=2:
-		txt(56,645,"自动战斗中",22,gold_c)
+		txt(56,645,("实时战斗  %.1f 秒" % (rt.tick/30.0)) if rt!=null else "自动战斗中",20,gold_c)
 		txt(1130,645,"第 "+str(day)+" 天",20,pale)
 		for side in [-1,1]:
 			var x=640+side*(w*party.size()*.5+48)
